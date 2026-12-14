@@ -1,0 +1,1625 @@
+<!DOCTYPE html>
+<html lang="de-CH">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#ffffff">
+<title>Bauaufnahme GEAK Plus – Gattlen</title>
+<link rel="stylesheet" href="js/stil.css">
+<link rel="stylesheet" href="js/design.css">
+<link rel="stylesheet" href="js/doku.css">
+<link rel="icon" type="image/png" href="js/favicon.png">
+</head>
+<body>
+<header>
+  <div class="head">
+    <img src="js/logo-weiss.png" alt="Gattlen Gebäudetechnik">
+    <div class="title"><h1>Bauaufnahme</h1><span class="who"></span></div>
+    <nav class="navs"><a class="nav" href="Projektliste.html" title="Projektliste">Projektliste</a><a class="nav on" href="Bauaufnahme.html#" title="Bauaufnahmen">Bauaufnahmen</a><a class="nav" href="EN-Formulare.html" title="EN-Formulare">EN-Formulare</a><a class="nav" href="Flaechen.html#" title="Flächen">Flächen</a><a class="nav" href="Bauteile.html#" title="U-Werte">U-Werte</a><a class="nav" href="Gebaeudeanalyse.html#" title="Analyse">Analyse</a></nav>
+    <div class="spacer"></div>
+    <div class="save" id="save"><span class="dot"></span><span id="saveTxt">Nicht verbunden</span></div>
+  </div>
+</header>
+
+<main>
+  <div class="banner" id="banner" hidden>
+    <div class="txt" id="bannerTxt"></div>
+    <div id="bannerBtns" style="display:flex;gap:8px;flex-wrap:wrap"></div>
+  </div>
+  <div id="app"></div>
+</main>
+
+<!-- Neue Bauaufnahme -->
+<dialog id="dlgNeu">
+  <form method="dialog" id="frmNeu">
+    <div class="dh"><h2>Neue Bauaufnahme</h2><button type="button" data-close aria-label="Schliessen">×</button></div>
+    <div class="db">
+      <div class="fs"><h3>Zu welchem Projekt?</h3><div class="grid">
+        <div class="f full"><label for="neuProj">Projekt aus der Projektliste</label><select id="neuProj"></select></div>
+        <div class="f full"><label for="neuName">… oder ohne Projekt: Objektbezeichnung</label><input id="neuName" type="text" placeholder="z. B. EFH Muster, Visp"></div>
+      </div></div>
+      <div class="fs" style="margin-top:12px"><h3>Optional</h3><div class="grid">
+        <div class="f full"><label for="neuExcel">Bereits im Excel aufgenommen? Checkliste hier wählen – die Angaben werden übernommen.</label><input id="neuExcel" type="file" accept=".xlsx,.xlsm"></div>
+      </div></div>
+    </div>
+    <div class="df"><div></div><div class="r"><button class="btn" type="button" data-close>Abbrechen</button><button class="btn primary" type="submit">Anlegen</button></div></div>
+  </form>
+</dialog>
+
+<div class="lightbox" id="lb" hidden><img id="lbImg" alt=""><div class="cap" id="lbCap"></div></div>
+<div class="toast" id="toast" hidden></div>
+<input type="file" id="fileFoto" accept="image/*" multiple hidden>
+<input type="file" id="fileExcel" accept=".xlsx,.xlsm" hidden>
+<input type="file" id="filePaket" accept=".zip,application/zip" hidden>
+<input type="file" id="filePlan" accept=".pdf,image/*,.dwg,.dxf,.xlsx,.docx" multiple hidden>
+
+<script>window.TABLET_MODUS=true;</script>
+<script src="js/benutzer.js"></script>
+<script src="js/speicher.js"></script>
+<script src="js/seiten.js"></script>
+<script src="js/jszip.min.js"></script>
+<script src="js/pdf.worker.min.js"></script>
+<script src="js/pdf.min.js"></script>
+<script>
+"use strict";
+/* =====================================================================
+   AUFBAU DER BAUAUFNAHME
+   Hier kannst du später Felder, Auswahlen und Foto-Plätze anpassen.
+   ===================================================================== */
+const KATEGORIEN=[["I","Wohnen MFH"],["II","Wohnen EFH"],["III","Verwaltung"],["IV","Schulen"],["V","Verkauf"],["VI","Restaurants"],["VII","Versammlungslokale"],["VIII","Spitäler"],["IX","Industrie"],["X","Lager"],["XI","Sportbauten"],["XII","Hallenbäder"]];
+const ZUSTAND=[["I","Intakt"],["LA","leicht abgenutzt"],["A","abgenutzt"]];   // Kürzel wie im Excel
+const ENERGIE=["Heizöl","Erdgas","Fernwärme","Stückholz","Pellets","Holzschnitzel","WP Luft/Wasser","WP Erdsonde","WP Grundwasser","Elektro zentral","Elektro direkt","andere"];
+const UNTERLAGEN=[["u_plaene","Pläne (Grundrisse, Schnitte, Ansichten)"],["u_verbrauch","Energieverbrauch der letzten 3 Jahre"],["u_rechnungen","Rechnungen frühere Sanierungen"],["u_aufbauten","Aufbauten (Wand, Dach, Boden)"],["u_geak","Bestehender GEAK / Nachweis"],["u_datenblatt","Datenblatt Heizung / WW"],["u_strom","Stromrechnungen (allg. Teil)"]];
+const UNTERLAGEN_ST=[["vorhanden","✓ vorhanden",""],["nachfordern","nachfordern","warn"],["fehlt","fehlt","bad"],["n. a.","n. a.","mut"]];
+
+// Bauteile der Gebäudehülle: [schlüssel, titel, zusatz-feld, foto-plätze]
+const BAUTEILE=[
+  ["dach","Dach",["dachtyp","Dachtyp",["Schrägdach","Flachdach","Pultdach"]],["Aussen","Innen / Aufbau"]],
+  ["estrich","Estrichboden / oberste Decke",["estrich","Estrich",["kein Estrich","unbeheizt","teilbeheizt","beheizt"]],["Übersicht","Detail"]],
+  ["fassade","Fassade / Aussenwand",null,["Detail","Anschluss / Sockel"]],
+  ["kellerdecke","Kellerdecke",["keller","Keller",["kein Keller","unbeheizt","teilbeheizt","beheizt"]],["Übersicht","Detail"]],
+  ["erdreich","Wand / Boden gegen Erdreich",null,["Foto 1","Foto 2"]]
+];
+
+/* =====================================================================
+   Zustand
+   ===================================================================== */
+let ba=null, baOrdner="", saveTimer=null, dirty=false, excelNachOeffnen=null;
+const bildCache=new Map();
+const pfadBA=()=>"Bauaufnahmen/"+baOrdner;
+const hashId=()=>{const m=location.hash.match(/[pd]=([^&]+)/);return m?decodeURIComponent(m[1]):"";};
+const istBericht=()=>/^#d=/.test(location.hash);
+
+/* =====================================================================
+   Laden / Speichern
+   ===================================================================== */
+async function ordnerFuer(id){
+  const e=(await Speicher.liste("Bauaufnahmen")).find(x=>x.art==="directory"&&x.name.split("__").pop()===id);
+  return e?e.name:"";
+}
+async function projektLesen(id){
+  const r=await Speicher.lesenJSON("Projekte.json");
+  if(!r.daten)return null;
+  return (r.daten.bew||[]).concat(r.daten.hz||[]).find(p=>p.id===id)||null;
+}
+function katAusName(n){if(/^(MFH|Mehrfam|Hotel)/i.test(n))return["I"];if(/^(EFH|DEFH|Chalet|Haus|Wohnhaus)/i.test(n))return["II"];if(/Restaurant/i.test(n))return["VI"];return[];}
+async function oeffnen(id,bericht){
+  if(!ba||ba.id!==id){aktKap=0;kartenOffen.clear();mehrOffen.clear();gwrOffen=false;}
+  baOrdner=await ordnerFuer(id);
+  if(!baOrdner){
+    const p=await projektLesen(id);
+    const name=p?p.name:"Bauaufnahme";
+    baOrdner=slug(name)+"__"+id;
+    ba={id,version:2,projektId:p?id:"",erstellt:new Date().toISOString(),f:{
+      objekt:name,plzort:p&&p.ort||"",architekt:p&&p.arch||"",kanton:"VS",kategorien:katAusName(name),
+      teilnehmende:ICH.name,begehung_d:heute()},fotos:{},plaene:[]};
+    await speichernJetzt();toast("Bauaufnahme angelegt");
+  }else{
+    const r=await Speicher.lesenJSON(pfadBA()+"/bauaufnahme.json");
+    ba=Object.assign({f:{},fotos:{},plaene:[]},r.daten||{id});
+    migrieren();
+  }
+  if(bericht)await zeichneBericht();else zeichneAufnahme();
+  if(excelNachOeffnen&&!bericht){const d=excelNachOeffnen;excelNachOeffnen=null;await excelUebernehmen(d);}
+}
+// Fotos aus der ersten Version übernehmen
+function migrieren(){
+  const map={fassade_n:["ansichten","Nord"],fassade_s:["ansichten","Süd"],fassade_o:["ansichten","Ost"],fassade_w:["ansichten","West"],
+    dach:["dach",""],fenster:["fenster",""],keller:["kellerdecke",""],erzeuger:["heizung",""],warmwasser:["warmwasser",""],
+    verteilung:["heizung",""],lueftung:["lueftung",""],elektro:["solar",""],schaeden:["auffaellig",""],skizzen:["notizen",""],weitere:["notizen",""]};
+  if(typeof ba.f.sonnenschutz==="string")ba.f.sonnenschutz=ba.f.sonnenschutz?[ba.f.sonnenschutz]:[];
+  // v3: Elektrotableau-Fotos haben einen eigenen Platz im Technikraum
+  if(ba.fotos.solar){const e=ba.fotos.solar.filter(p=>p.label==="Elektrotableau / Zähler");
+    if(e.length){ba.fotos.elektro=(ba.fotos.elektro||[]).concat(e.map(p=>Object.assign({},p,{label:"Elektrotableau"})));ba.fotos.solar=ba.fotos.solar.filter(p=>!e.includes(p));}}
+  if(ba.version===2)return;
+  for(const [alt,[neu,lab]] of Object.entries(map)){
+    const arr=ba.fotos[alt];if(!arr||!arr.length||alt===neu)continue;
+    ba.fotos[neu]=(ba.fotos[neu]||[]).concat(arr.map(p=>Object.assign({},p,{label:lab||p.label||""})));
+    delete ba.fotos[alt];
+  }
+  if(ba.f.kategorie&&!ba.f.kategorien)ba.f.kategorien=ba.f.kategorie==="MFH"?["I"]:["II"];
+  ba.version=2;
+}
+async function speichernJetzt(){
+  try{
+    ba.geaendert=new Date().toISOString();
+    await Speicher.schreibenJSON(pfadBA()+"/bauaufnahme.json",ba);
+    dirty=false;speicherStatus("ok","Gespeichert "+uhrzeit()+" · "+Speicher.name);
+  }catch(e){speicherStatus("err","Speichern fehlgeschlagen");alert("Speichern fehlgeschlagen: "+e.message);}
+}
+function geaendert(){dirty=true;speicherStatus("warn","Speichert …");clearTimeout(saveTimer);saveTimer=setTimeout(speichernJetzt,600);}
+window.addEventListener("beforeunload",e=>{if(dirty){e.preventDefault();e.returnValue="";}});
+
+/* =====================================================================
+   Bausteine
+   ===================================================================== */
+const v=k=>ba.f[k]??"";
+// Eingabefeld
+/* Selten gebrauchte Felder: ausgeblendet, bis «Mehr Angaben» geklickt wird oder ein Wert drin steht */
+const MEHR=new Set(["architekt","egid","parzelle","begehung_t","denkmal","h_ort","h_vorlauf","h_speicher","h_dleit","h_zusatz","w_speicher","w_warmhaltung","w_dleit","l_kuehlung","kueche_jahr","gastro_sitzplaetze","gastro_betrieb","gastro_kaelte","waschraum_beheizt","lift","beleuchtung_bem"]);
+const istMehr=k=>MEHR.has(String(k).split("__")[0]);
+const mehrKl=(k,gefuellt)=>istMehr(k)?" mehr-feld"+(gefuellt?" gefuellt":""):"";
+function inp(k,label,o={}){
+  const typ=o.typ||"text";
+  const feld=typ==="lang"?`<textarea class="in" data-k="${k}" placeholder="${esc(o.ph||"")}">${esc(v(k))}</textarea>`
+    :`<input class="in" data-k="${k}" type="${typ==="zahl"||typ==="jahr"?"text":typ}" ${typ==="zahl"||typ==="jahr"?'inputmode="decimal"':""} ${typ==="jahr"?'maxlength="4" placeholder="z. B. 1985"':`placeholder="${esc(o.ph||"")}"`} value="${esc(v(k))}">`;
+  return `<div class="fl ${o.cls||""}${mehrKl(k,!leer(ba.f[k]))}"><label>${label}${o.quelle?quelleWahl(k):""}</label><div class="row">${feld}${o.einheit?`<span class="unit">${o.einheit}</span>`:""}</div></div>`;
+}
+// Woher stammt die Angabe? (vor Ort / Plan / Architekt / Eigentümer / Annahme)
+const QUELLEN=["vor Ort","Plan","Architekt","Eigentümer","GWR","Annahme"];
+const qKl=x=>"q-"+String(x).toLowerCase().replace(/[^a-z]/g,"");
+function quelleWahl(k){
+  const q=v(k+"_q");
+  return `<select class="quelle ${q?qKl(q):""}" data-k="${k}_q" title="Quelle der Angabe"><option value="">Quelle?</option>${QUELLEN.map(x=>`<option${x===q?" selected":""}>${x}</option>`).join("")}</select>`;
+}
+// Auswahlknöpfe (eine oder mehrere)
+function chips(k,label,opts,o={}){
+  const cur=v(k), multi=!!o.multi, arr=multi?(Array.isArray(cur)?cur:[]):null;
+  const items=opts.map(x=>Array.isArray(x)?x:[x,x,""]);
+  return `<div class="fl ${o.cls||""}${mehrKl(k,!leer(ba.f[k]))}">${label?`<label>${label}</label>`:""}<div class="chips" data-chips="${k}" ${multi?"data-multi":""}>${items.map(([val,txt,ton])=>`<button type="button" class="chip ${ton||""} ${(multi?arr.includes(val):cur===val)?"on":""}" data-v="${esc(val)}">${txt}</button>`).join("")}</div></div>`;
+}
+function sel(k,label,opts,o={}){
+  return `<div class="fl ${o.cls||""}"><label>${label}</label><select class="in" data-k="${k}"><option value=""></option>${opts.map(x=>`<option${x===v(k)?" selected":""}>${esc(x)}</option>`).join("")}</select></div>`;
+}
+const zustand=k=>chips(k,"Zustand",ZUSTAND.map(([a,b])=>[a,`<b>${a}</b> <small>${b}</small>`,a==="A"?"bad":a==="LA"?"warn":""]),{cls:"w2"});
+/* Symbole für die Karten (Linien-Icons) */
+const KARTE_ICON={
+  "Heizung":'<path d="M12 3c1 4 5 5 5 10a5 5 0 0 1-10 0c0-3 2-4 2-7 1 1 2 2 3 4 0-3-1-5 0-7z"/>',
+  "Warmwasser":'<path d="M12 3s6 7 6 11a6 6 0 0 1-12 0c0-4 6-11 6-11z"/><path d="M9.5 15a2.5 2.5 0 0 0 2.5 2.5"/>',
+  "Elektrotableau &amp; Strom":'<path d="M13 2 5 14h6l-1 8 8-12h-6z"/>',
+  "Waschraum":'<rect x="4" y="3" width="16" height="18" rx="2"/><circle cx="12" cy="13" r="4.5"/><path d="M7 6.5h2"/>',
+  "Kellerdecke":'<path d="M3 9h18M3 13h18"/><path d="M5 13v7M19 13v7M3 20h18"/><path d="M6 9 9 4h6l3 5"/>',
+  "Wand / Boden gegen Erdreich":'<path d="M3 15h18"/><path d="M4 18h2M9 18h2M14 18h2M19 18h1M6 21h2M11 21h2M16 21h2"/><path d="M7 15V5h10v10"/>',
+  "Wärmeabgabe":'<path d="M5 5v14M9 5v14M13 5v14M17 5v14"/><path d="M3 8h18M3 16h18"/>',
+  "Fenster":'<rect x="5" y="3" width="14" height="18" rx="1"/><path d="M12 3v18M5 12h14"/>',
+  "Küche":'<path d="M4 10h16v3a6 6 0 0 1-6 6h-4a6 6 0 0 1-6-6z"/><path d="M2 10h2M20 10h2M9 6c0-1 1-1 1-2M13 6c0-1 1-1 1-2"/>',
+  "Bad / WC &amp; Lüftung":'<circle cx="12" cy="12" r="9"/><path d="M12 12c0-3 1-5 3-5 1 3-1 5-3 5zM12 12c3 0 5 1 5 3-3 1-5-1-5-3zM12 12c0 3-1 5-3 5-1-3 1-5 3-5zM12 12c-3 0-5-1-5-3 3-1 5 1 5 3z"/>',
+  "Beleuchtung":'<path d="M9 18h6M10 21h4"/><path d="M12 3a6 6 0 0 0-4 10.5c.7.7 1 1.5 1 2.5h6c0-1 .3-1.8 1-2.5A6 6 0 0 0 12 3z"/>',
+  "Estrichboden / oberste Decke":'<path d="M3 12 12 4l9 8"/><path d="M6 12h12"/><path d="M6 12v8h12v-8"/>',
+  "Dach":'<path d="M2 13 12 5l10 8"/><path d="M5 11V6h3v2.5"/><path d="M6 13v7h12v-7"/>',
+  "Gebäudeansichten":'<path d="M3 20V10l9-6 9 6v10z"/><rect x="9" y="12" width="6" height="5" rx="1"/><circle cx="12" cy="14.5" r="1.3"/>',
+  "Fassade / Aussenwand":'<path d="M3 5h18v15H3z"/><path d="M3 10h18M3 15h18M9 5v5M15 5v5M6 10v5M12 10v5M18 10v5M9 15v5M15 15v5"/>',
+  "Solar":'<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>',
+  "Gastroküche":'<path d="M6 13a6 6 0 0 1 12 0z"/><path d="M4 13h16M12 7V5M10 5h4"/><path d="M5 17h14M7 20h10"/>',
+  "Besonderheiten":'<circle cx="12" cy="12" r="9"/><path d="M12 8v5M12 16h0"/>',
+  "Auffälligkeiten":'<path d="M12 3 2 20h20z"/><path d="M12 10v4M12 17h0"/>',
+  "Unterlagen":'<path d="M3 6a1 1 0 0 1 1-1h5l2 2h9a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z"/>',
+  "Pläne &amp; Dokumente":'<path d="M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2z"/><path d="M9 4v14M15 6v14"/>'
+};
+const KARTE_HALB=new Set(["Elektrotableau &amp; Strom","Waschraum","Kellerdecke","Wand / Boden gegen Erdreich","Küche","Beleuchtung","Estrichboden / oberste Decke","Dach"]);
+const kartenOffen=new Set(), mehrOffen=new Set(), IMMER_OFFEN=new Set(["Objekt &amp; Begehung","Gebäude","Unterlagen","Pläne &amp; Dokumente","Zusammenfassung für die Dokumentation"]);
+function karte(titel,inhalt,zusatz){
+  const ic=KARTE_ICON[titel], fest=IMMER_OFFEN.has(titel), zu=!fest&&!kartenOffen.has(titel);
+  return `<div class="kart${KARTE_HALB.has(titel)?" halb":""}${zu?" zu":""}${fest?" fest":""}${mehrOffen.has(titel)?" zeig-mehr":""}" data-karte="${esc(titel)}"><div class="kh"${fest?"":' role="button" tabindex="0" title="Auf-/zuklappen"'}>${ic?`<span class="kic"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${ic}</svg></span>`:""}<span class="kt">${titel}</span><span class="kurz"></span>${zusatz?`<span class="zu">${zusatz}</span>`:""}${fest?"":'<span class="pfeil">▾</span>'}</div><div class="kb">${inhalt}</div></div>`;
+}
+// Kurzinfo einer Karte aus den ausgefüllten Feldern
+function kartenKurz(k){
+  const teile=[];
+  k.querySelectorAll(".kb [data-k], .kb .chips .chip.on").forEach(el=>{
+    if(el.classList.contains("quelle")||el.id==="gwrSuche")return;
+    let t="";
+    if(el.classList.contains("chip"))t=el.textContent.trim().replace(/\s+/g," ");
+    else if(el.tagName==="SELECT")t=el.value;
+    else{t=(el.value||"").trim();const u=el.parentElement&&el.parentElement.querySelector(".unit");if(t&&u)t+=" "+u.textContent;}
+    if(t&&el.classList.contains("chip")&&/^(ja|nein|teilweise|eventuell)$/i.test(t)){const lb=el.closest(".fl")&&el.closest(".fl").querySelector("label");const lt=lb&&lb.childNodes[0]?String(lb.childNodes[0].textContent).trim():"";if(lt)t=lt+" "+t;}
+    if(t)teile.push(t.length>40?t.slice(0,38)+"…":t);
+  });
+  const fotos=k.querySelectorAll(".fotos .slot img").length;
+  const s=k.querySelector(".kurz");if(!s)return;
+  s.textContent=teile.length?teile.slice(0,6).join(" · ")+(teile.length>6?" …":""):"noch leer";
+  s.classList.toggle("leer",!teile.length);
+  if(fotos)s.insertAdjacentHTML("beforeend",`<b class="fz"> · ${fotos} Foto${fotos>1?"s":""}</b>`);
+}
+function kartenVorbereiten(){
+  document.querySelectorAll(".kart").forEach(k=>{
+    kartenKurz(k);
+    const n=k.querySelectorAll(".mehr-feld:not(.gefuellt)").length;
+    if(n&&!k.querySelector(".mehr-btn"))k.querySelector(".kb").insertAdjacentHTML("beforeend",`<button type="button" class="mehr-btn">${k.classList.contains("zeig-mehr")?"− Weniger Angaben":"+ Mehr Angaben"}</button>`);
+  });
+}
+
+/* ---------- Foto-Plätze: feste Plätze + «weitere» ---------- */
+function fotoBlock(key,labels){
+  labels=labels&&labels.length?labels:["Foto 1","Foto 2"];
+  const n=(ba.fotos[key]||[]).length;
+  return `<div class="fotobox"><div class="sub">Fotos <span class="fz">${n?n+" hinterlegt":"noch keine"}</span></div><div class="fotos" data-fotoblock="${key}" data-labels="${esc(labels.join("|"))}">${fotoBlockInhalt(key,labels)}</div></div>`;
+}
+function fotoBlockInhalt(key,labels){
+  const arr=ba.fotos[key]||[];
+  const bild=p=>`<div class="slot"><div class="bx" data-zeig="${esc(p.datei)}" data-fb="${key}"><img data-src="${esc(p.datei)}" alt=""><button type="button" class="x" data-fdel="${esc(p.datei)}" data-fb="${key}" title="Foto löschen">×</button></div><button type="button" class="lb lb-edit" data-fren="${esc(p.datei)}" data-fb="${key}" title="Klicken zum Umbenennen">${esc(p.titel||p.label||"weiteres Foto")}<i>✎</i></button></div>`;
+  let h=labels.map(l=>{const p=arr.find(x=>x.label===l);return p?bild(p):`<div class="slot"><button type="button" class="leer" data-fadd="${key}" data-lab="${esc(l)}"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg><em>${esc(l)}</em></button></div>`;}).join("");
+  h+=arr.filter(p=>!labels.includes(p.label)).map(bild).join("");
+  h+=`<div class="slot"><button type="button" class="leer mehr" data-fadd="${key}" data-lab=""><span>+</span><em>weitere</em></button></div>`;
+  return h;
+}
+function fotoUmbenennen(el){
+  const key=el.dataset.fb,datei=el.dataset.fren;
+  const p=(ba.fotos[key]||[]).find(x=>x.datei===datei);if(!p)return;
+  const inp=document.createElement("input");
+  inp.className="in lb-in";inp.value=p.titel||p.label||"";inp.placeholder="Name des Fotos";
+  el.replaceWith(inp);inp.focus();inp.select();
+  let fertig=false;
+  const ende=async ok=>{if(fertig)return;fertig=true;
+    if(ok){const t=inp.value.trim();if(t&&t!==p.label)p.titel=t;else delete p.titel;await speichernJetzt();}
+    fotoBlockNeu(key);};
+  inp.addEventListener("keydown",ev=>{if(ev.key==="Enter"){ev.preventDefault();ende(true);}if(ev.key==="Escape"){ev.preventDefault();ende(false);}});
+  inp.addEventListener("blur",()=>ende(true));
+}
+function fotoBlockNeu(key){
+  const el=document.querySelector(`[data-fotoblock="${key}"]`);if(!el)return;
+  el.innerHTML=fotoBlockInhalt(key,el.dataset.labels.split("|"));bildBelegen();fortschritt();
+  const n=(ba.fotos[key]||[]).length,fz=el.parentElement.querySelector(".fz");if(fz)fz.textContent=n?n+" hinterlegt":"noch keine";
+}
+
+/* =====================================================================
+   Ansicht: eine Bauaufnahme
+   ===================================================================== */
+/* ---------- Symbole Gebäudekategorien (SIA 380/1) ---------- */
+const KAT_ICON={
+  I:'<rect x="11" y="6" width="26" height="36" rx="1"/><path d="M16 12h4M24 12h4M32 12h0M16 19h4M24 19h4M16 26h4M24 26h4M16 33h4M24 33h4"/><path d="M21 42v-6h6v6"/><path d="M6 42h36"/>',
+  II:'<path d="M7 23 24 9l17 14"/><path d="M11 20v22h26V20"/><path d="M20 42V31h8v11"/><path d="M32 13v-4h4v7"/><path d="M5 42h38"/>',
+  III:'<rect x="12" y="5" width="24" height="37" rx="1"/><path d="M12 13h24M12 21h24M12 29h24"/><path d="M21 42v-7h6v7"/><path d="M6 42h36"/>',
+  IV:'<path d="M6 22 24 12l18 10"/><path d="M9 21v21h30V21"/><circle cx="24" cy="24" r="4"/><path d="M24 22v2l1.5 1"/><path d="M14 31h4v5h-4zM30 31h4v5h-4z"/><path d="M24 12V5h6v3h-6"/><path d="M5 42h38"/>',
+  V:'<path d="M8 19h32l-3-9H11z"/><path d="M8 19a4 4 0 0 0 8 0 4 4 0 0 0 8 0 4 4 0 0 0 8 0 4 4 0 0 0 8 0"/><path d="M10 23v19h28V23"/><path d="M15 42V30h7v12"/><rect x="26" y="29" width="8" height="7"/><path d="M5 42h38"/>',
+  VI:'<path d="M15 6v13a4 4 0 0 0 8 0V6M19 6v36"/><path d="M33 42V6c-4 2-6 8-6 15h6"/>',
+  VII:'<circle cx="14" cy="15" r="4"/><circle cx="34" cy="15" r="4"/><circle cx="24" cy="12" r="4.5"/><path d="M6 30c0-5 3.5-8 8-8s8 3 8 8M26 30c0-5 3.5-8 8-8s8 3 8 8M15 27c1-5 4.5-8 9-8s8 3 9 8"/><path d="M6 36h36M10 36v6M38 36v6"/>',
+  VIII:'<rect x="8" y="12" width="32" height="30" rx="1"/><path d="M20 6h8v6h-8z"/><path d="M21 20h6v5h5v6h-5v5h-6v-5h-5v-6h5z"/><path d="M5 42h38"/>',
+  IX:'<path d="M6 42V22l9-6v6l9-6v6l9-6v26"/><path d="M33 42V7h6v35"/><path d="M12 30h4M20 30h4M27 30h3"/><path d="M4 42h40"/>',
+  X:'<path d="M5 20 24 9l19 11v22H5z"/><path d="M13 42V24h22v18"/><path d="M13 30h22M13 36h22"/>',
+  XI:'<path d="M9 24h30"/><rect x="5" y="17" width="5" height="14" rx="1.5"/><rect x="38" y="17" width="5" height="14" rx="1.5"/><rect x="11" y="13" width="5" height="22" rx="1.5"/><rect x="32" y="13" width="5" height="22" rx="1.5"/>',
+  XII:'<path d="M15 32V9a4 4 0 0 1 8 0M27 32V9a4 4 0 0 1 8 0M15 15h12M15 22h12"/><path d="M4 34c4 0 4 3 8 3s4-3 8-3 4 3 8 3 4-3 8-3 4 3 8 3M4 41c4 0 4 3 8 3s4-3 8-3 4 3 8 3 4-3 8-3 4 3 8 3"/>'
+};
+const katSvg=(k,g)=>`<svg class="kic" viewBox="0 0 48 48" width="${g||40}" height="${g||40}" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${KAT_ICON[k]||""}</svg>`;
+const zahlW=x=>parseFloat(String(x??"").replace(",",".").replace(/[^0-9.\-]/g,""))||0;
+function ebfTotal(){const f=ba.f;return (Array.isArray(f.kategorien)?f.kategorien:[]).reduce((s,k)=>s+zahlW(f["ebf_"+k]),0);}
+
+/* ---------- Bestand / Neu nebeneinander (wie im Excel) ---------- */
+const ABGABE=["Heizkörper","Fussbodenheizung","Elektro dezentral","gemischt"];
+const LEIT=["gut","mittel","schlecht","keine"];
+const WW_ERZ=["über Heizung","Elektroboiler","WP-Boiler","Solar","Durchlauferhitzer"];
+const LUEFT=["Fensterlüftung","Bad/WC-Abluft","Abluftanlage","Komfortlüftung mit WRG"];
+// [Bezeichnung, Schlüssel ohne _b/_n, Art ("t" Text, "z" Zahl, "j" Jahr, [Liste] Auswahl), Einheit, nur Bestand?]
+const TECH={
+  heizung:[["Energieträger / System","h_system",ENERGIE],["Marke / Modell","h_marke","t"],["Baujahr","h_baujahr","j"],["Leistung","h_leistung","z","kW"],
+    ["Aufstellort","h_ort","t"],["Vorlauftemperatur","h_vorlauf","z","°C"],["Speicher Heizung","h_speicher","z","l"],
+    ["Dämmung Leitungen / Armaturen","h_dleit",LEIT],["Zustand","h_zustand",ZUSTAND.map(([a,b])=>a+" – "+b),"",true],["Zusätzliches System","h_zusatz","t"]],
+  warmwasser:[["Erzeugung","w_erzeugung",WW_ERZ],["Zentral / dezentral","w_zentral",["zentral","dezentral"]],["Speicher","w_speicher","z","l"],
+    ["Baujahr Speicher / Erzeuger","w_baujahr","j"],["Warmhaltung","w_warmhaltung",["keine","Zirkulation","Heizband"]],["Dämmung Leitungen","w_dleit",LEIT]],
+  abgabe:[["Wärmeabgabe","h_abgabe",ABGABE],["Regulierung","h_regul",["Thermostatventile","Raumthermostate","keine"]]],
+  lueftung:[["Lüftungsart","l_art",LUEFT],["Kühlung / Klimatisierung","l_kuehlung",["nein","ja"]]]
+};
+// Zustand wird intern nur als Kürzel gespeichert (I / LA / A)
+function zellWert(k){const x=v(k);return k.startsWith("h_zustand")&&x?(ZUSTAND.find(z=>z[0]===x)||[x,""]).filter(Boolean).join(" – "):x;}
+function zelle(k,art,einheit){
+  const x=zellWert(k);
+  if(Array.isArray(art)){const opts=art.includes(x)||!x?art:[x].concat(art);
+    return `<select class="in" data-k="${k}"${k.startsWith("h_zustand")?' data-zust':""}><option value=""></option>${opts.map(o=>`<option${o===x?" selected":""}>${esc(o)}</option>`).join("")}</select>`;}
+  const num=art==="z"||art==="j";
+  return `<div class="row"><input class="in" data-k="${k}" ${num?'inputmode="decimal"':""} ${art==="j"?'maxlength="4" placeholder="Jahr"':""} value="${esc(x)}">${einheit?`<span class="unit">${einheit}</span>`:""}</div>`;
+}
+const neuOffen=new Set();
+let aktKap=0;
+function kapitelZeigen(i){aktKap=Math.max(0,Math.min(KAPITEL.length-1,i));zeichneAufnahme();window.scrollTo(0,0);}
+function vergleich(zeilen){
+  const id=zeilen[0][1];
+  const zeigNeu=neuOffen.has(id)||zeilen.some(([,k,,,nurB])=>!nurB&&!leer(ba.f[k+"_n"]));
+  const mk=k=>mehrKl(k,!leer(ba.f[k+"_b"])||!leer(ba.f[k+"_n"]));
+  if(!zeigNeu)return `<div class="vgl ohne-neu"><div class="vh"></div><div class="vh">Bestand<button type="button" class="neu-btn" data-neu="${id}">+ Neu (geplant) erfassen</button></div>
+    ${zeilen.map(([l,k,art,eh])=>`<div class="vl${mk(k)}">${l}</div><div class="${mk(k)}">${zelle(k+"_b",art,eh)}</div>`).join("")}</div>`;
+  return `<div class="vgl"><div class="vh"></div><div class="vh">Bestand</div><div class="vh neu">Neu (geplant)</div>
+    ${zeilen.map(([l,k,art,eh,nurB])=>`<div class="vl${mk(k)}">${l}</div><div class="${mk(k)}">${zelle(k+"_b",art,eh)}</div><div class="${mk(k)}">${nurB?"":zelle(k+"_n",art,eh)}</div>`).join("")}</div>`;
+}
+
+/* ---------- Kapitel & Fortschritt ---------- */
+const KAPITEL=[
+  ["objekt","Objekt & Gebäude",["objekt","strasse","plzort","eigentuemer","begehung_d","baujahr","kategorien"]],
+  ["unterlagen","Unterlagen & Pläne",UNTERLAGEN.map(u=>u[0])],
+  ["keller","Keller & Technikraum",["h_system_b","h_baujahr_b","w_erzeugung_b","kellerdecke_jahr"]],
+  ["wohnungen","Wohnungen",["h_abgabe_b","fenster_jahr","verglasung","l_art_b"]],
+  ["dach","Estrich & Dach",["dachtyp","dach_jahr","estrich"]],
+  ["aussen","Aussen",["fassade_jahr","pv","pv_geeignet"]],
+  ["sonst","Besonderheiten / Sonstiges",["sonst_titel","sonst_bem"]],
+  ["gespraech","Gespräch Eigentümer/in",["wuensche","zeithorizont","int_heizung","int_pv","int_daemmung"]],
+  ["notizen","Notizen & Zusammenfassung",["notizen","zusammenfassung"]]
+];
+function kapitelStand(keys){const n=keys.filter(k=>!leer(ba.f[k])).length;return n===0?"":n>=keys.length?"voll":"teil";}
+function navZeichnen(){
+  const el=$("#baNav");if(!el)return;
+  el.innerHTML=KAPITEL.map(([id,t,keys],i)=>`<a href="#" data-sec="${id}" class="${kapitelStand(keys)}${i===aktKap?" akt":""}"><span class="nr">${i+1}</span><span class="t">${t}</span><span class="dot"></span></a>`).join("");
+}
+
+function zeichneAufnahme(){
+  const sy=window.scrollY;
+  const f=ba.f;
+  const kats=Array.isArray(f.kategorien)?f.kategorien:[];
+  const ebf=ebfTotal();
+  const fotos=Object.values(ba.fotos).reduce((n,a)=>n+a.length,0);
+  const sec=(i,titel,inhalt)=>`<section class="sec" id="sec-${KAPITEL[i][0]}" ${i===aktKap?"":"hidden"}><h3><span><span class="nr">${i+1}</span>${titel}</span><span class="sec-akt"><button type="button" class="kap-alle" data-alle="1">alle öffnen</button><button type="button" class="kap-alle" data-alle="0">alle schliessen</button></span></h3><div class="inner">${inhalt}</div>
+    <div class="kap-weiter">${i>0?`<button type="button" class="btn" data-kap="${i-1}">← ${KAPITEL[i-1][1]}</button>`:"<span></span>"}${i<KAPITEL.length-1?`<button type="button" class="btn primary" data-kap="${i+1}">${KAPITEL[i+1][1]} →</button>`:`<a class="btn primary" href="#d=${encodeURIComponent(ba.id)}">Dokumentation erstellen →</a>`}</div></section>`;
+  $("#app").innerHTML=`
+  <div class="ba-kopf">
+    <div class="l">
+      <a class="zur noprint" href="#">← Alle Bauaufnahmen</a>
+      <h2 id="titel">${esc(f.objekt||"Bauaufnahme")}</h2>
+      <div class="adr">${esc([f.strasse,f.plzort].filter(Boolean).join(", "))||"&nbsp;"}</div>
+      <div class="fakten-k">
+        ${f.baujahr?`<span><b>${esc(f.baujahr)}</b>Baujahr</span>`:""}
+        <span><b id="kopfEbf">${ebf?ebf.toLocaleString("de-CH")+" m²":"–"}</b>EBF</span>
+        ${kats.length?`<span class="kats">${kats.map(k=>`<i title="${k} ${esc((KATEGORIEN.find(x=>x[0]===k)||[,""])[1])}">${katSvg(k,22)}</i>`).join("")}</span>`:""}
+        <span><b id="fortschritt">${fotos}</b>Fotos</span>
+        <span><b>${ba.plaene.length}</b>Pläne</span>
+      </div>
+    </div>
+    <div class="r noprint">
+      ${Speicher.tablet?`<button class="btn" type="button" id="btnEntfernen" title="Diese Bauaufnahme vom Tablet löschen (erst nach der Übertragung an den PC)">Vom Tablet löschen</button>
+      <button class="btn export-btn" type="button" id="btnPaketExport" title="Alles als ZIP-Datei speichern, um es am PC einzulesen">⇧ Für PC exportieren</button>`
+      :`<button class="btn" type="button" id="btnPaketExport" title="Diese Bauaufnahme inkl. Fotos und Plänen als ZIP-Datei fürs Tablet speichern">⇧ Fürs Tablet</button>`}
+      <button class="btn" type="button" id="btnExcel" title="Werte aus deiner Excel-Checkliste übernehmen">⇩ Excel übernehmen</button>
+      ${ba.projektId&&!Speicher.tablet?`<a class="btn" href="Flaechen.html#p=${encodeURIComponent(ba.projektId)}">Flächen</a>`:""}
+      <a class="btn primary" href="#d=${encodeURIComponent(ba.id)}">Dokumentation erstellen</a>
+    </div>
+  </div>
+  <div class="ba-layout">
+  <nav class="ba-nav noprint" id="baNav"></nav>
+  <div class="ba-inhalt">
+  ${sec(0,"Objekt &amp; Gebäude",`
+    ${gwrBox()}
+    ${karte("Objekt &amp; Begehung",`<div class="fg">
+      ${inp("objekt","Objektbezeichnung",{cls:"w2"})}
+      ${inp("strasse","Strasse / Nr.")}
+      ${inp("plzort","PLZ / Ort")}
+      ${inp("eigentuemer","Eigentümer/in")}
+      ${inp("kontakt","Kontakt (Tel. / E-Mail)")}
+      ${inp("architekt","Architekt/in")}
+      ${inp("egid","EGID",{ph:"aus GWR / map.geo.admin"})}
+      ${inp("parzelle","Parzelle Nr.")}
+      ${inp("begehung_d","Datum Begehung",{typ:"date"})}
+      ${inp("begehung_t","Uhrzeit",{typ:"time"})}
+      ${inp("teilnehmende","Teilnehmende",{cls:"w2"})}
+    </div>`)}
+    ${karte("Gebäude",`<div class="fg">
+      ${inp("baujahr","Baujahr",{typ:"jahr",quelle:true})}
+      ${inp("sanierung","Letzte grössere Sanierung",{typ:"jahr",quelle:true})}
+      ${inp("geschosse","Beheizte Geschosse",{typ:"zahl"})}
+      ${inp("einheiten","Wohnungen / Nutzeinheiten",{typ:"zahl"})}
+      ${chips("bauweise","Bauweise (Speicherfähigkeit)",["schwer","mittel","leicht"])}
+      ${chips("denkmal","Denkmalschutz / Ortsbildschutz",["nein","ja","abklären"])}
+    </div>
+    <div class="fl"><label>Gebäudekategorien <small>– anklicken, mehrere möglich. EBF direkt in der Kachel eintragen.</small></label>
+      <div class="kat-grid">${KATEGORIEN.map(([k,n])=>{const on=kats.includes(k);return `<div class="kat-tile ${on?"on":""}" data-kat="${k}" role="button" tabindex="0">
+        ${katSvg(k)}<div class="kt"><b>${k}</b><span>${n}</span></div>
+        ${on?`<div class="kebf"><input class="in" data-k="ebf_${k}" inputmode="decimal" placeholder="EBF" value="${esc(f["ebf_"+k]||"")}"><span>m²</span></div>`:""}
+      </div>`;}).join("")}</div>
+      ${kats.length?`<div class="ebf-total">Total EBF <b id="ebfSumme">${ebf?ebf.toLocaleString("de-CH")+" m²":"–"}</b>${quelleWahl("ebf")}</div>`:""}
+    </div>`)}`)}
+  ${sec(1,"Unterlagen &amp; Pläne",`
+    ${unterlagenBlock()}
+    ${karte("Pläne &amp; Dokumente",`<div class="plaene drop" data-drop="plan" style="padding:0">
+      <div id="planListe">${planListe()}</div>
+      <div class="dropzone klein noprint" id="planAdd"><b>+ Pläne hinzufügen</b> <span>PDF, Bilder, DWG … oder Dateien hierher ziehen</span></div></div>`)}`)}
+  ${sec(2,"Keller &amp; Technikraum",`
+    ${karte("Heizung",vergleich(TECH.heizung)+`<div class="fg" style="margin-top:10px">${inp("h_bem","Bemerkung",{cls:"full"})}</div>`+fotoBlock("heizung",["Wärmeerzeuger","Typenschild"]))}
+    ${karte("Warmwasser",vergleich(TECH.warmwasser)+`<div class="fg" style="margin-top:10px">${inp("w_bem","Bemerkung",{cls:"full",ph:"z. B. 4 P × 60 l/d = 240 l/d"})}</div>`+fotoBlock("warmwasser",["Speicher","Typenschild"]))}
+    ${karte("Elektrotableau &amp; Strom",`<div class="fg">
+        ${chips("lift","Lift",["nein","ja"])}
+        ${inp("grossverbraucher","Grosse Stromverbraucher",{cls:"w2",ph:"z. B. Sauna, Pool, Elektroheizung"})}
+      </div>${fotoBlock("elektro",["Elektrotableau","Zähler"])}`)}
+    ${karte("Waschraum",`<div class="fg">
+        ${chips("waschraum_geraete","Geräte",["Waschmaschine","Tumbler","Wärmepumpentrockner","Raumluft-Wäschetrockner"],{cls:"full",multi:true})}
+        ${chips("waschraum_beheizt","Waschraum",["beheizt","unbeheizt"])}
+        ${inp("waschraum_bem","Notiz",{cls:"w2"})}
+      </div>${fotoBlock("waschraum",["Waschraum","Geräte"])}`)}
+    ${bauteilKarte("kellerdecke")}
+    ${bauteilKarte("erdreich")}`)}
+  ${sec(3,"Wohnungen",`
+    ${karte("Wärmeabgabe",vergleich(TECH.abgabe)+`<div class="fg" style="margin-top:10px">${inp("abgabe_bem","Notiz",{cls:"full",ph:"z. B. Thermostatventile, Raumregulierung"})}</div>`+fotoBlock("abgabe",["Radiator / FBH-Verteiler","Thermostat / Regulierung"]))}
+    ${fensterKarte()}
+    ${karte("Küche",`<div class="fg">
+        ${chips("kochfeld","Kochfeld",["Induktion","Glaskeramik","Gas","Holzherd"])}
+        ${chips("l_dampfabzug_b","Dampfabzug",["Umluft","Abluft","keiner"])}
+        ${inp("kueche_jahr","Baujahr Küche / Geräte",{typ:"jahr"})}
+        ${inp("kueche_bem","Elektrogeräte / Notiz",{cls:"full",ph:"z. B. Kühlschrank A++, Backofen alt"})}
+      </div>${fotoBlock("kueche",["Küche","Geräte / Etiketten"])}`)}
+    ${karte("Beleuchtung",`<div class="fg">${chips("beleuchtung","Beleuchtung",["LED","teilweise LED","konventionell"],{cls:"full"})}${inp("beleuchtung_bem","Notiz",{cls:"full",ph:"z. B. Treppenhaus mit Bewegungsmelder"})}</div>`)}
+    ${kats.includes("VI")?gastroKarte():""}
+    ${karte("Bad / WC &amp; Lüftung",vergleich(TECH.lueftung)+`<div class="fg" style="margin-top:10px">${inp("l_bem","Bemerkung",{cls:"full"})}</div>`+fotoBlock("lueftung",["WC-Abluft","Bad"]))}`)}
+  ${sec(4,"Estrich &amp; Dach",`
+    ${bauteilKarte("estrich")}
+    ${bauteilKarte("dach")}`)}
+  ${sec(5,"Aussen",`
+    ${karte("Gebäudeansichten",fotoBlock("ansichten",["Nord","Süd","Ost","West"]))}
+    ${bauteilKarte("fassade")}
+    ${karte("Solar",`<div class="fg">
+        ${chips("pv","PV-Anlage vorhanden",["nein","ja"])}
+        ${chips("pv_geeignet","Dach geeignet für PV",["ja","teilweise","nein"])}
+        ${chips("solarthermie","Solarthermie",["nein","ja"])}
+        ${f.pv_geeignet==="teilweise"||f.pv_geeignet==="nein"?`<div class="fl full pflicht ${f.pv_grund?"":"leer"}"><label>Wieso ${f.pv_geeignet==="nein"?"nicht":"nur teilweise"} geeignet? <span class="req">Pflichtfeld</span></label><textarea class="in" data-k="pv_grund" placeholder="z. B. Ausrichtung Nord, Verschattung durch Nachbarhaus, Denkmalschutz, Statik">${esc(v("pv_grund"))}</textarea></div>`:""}
+      </div>
+      <div class="solar-box">${solarAnsicht(false)}</div>
+      ${fotoBlock("solar",["Dachfläche","Foto 2"])}`)}
+    ${karte("Auffälligkeiten",`<div class="fg">
+        ${inp("verschattung","Verschattung (Umgebung, Balkone)",{cls:"full"})}
+        ${inp("waermebruecken","Wärmebrücken",{cls:"full"})}
+        ${inp("schaeden","Schäden / Feuchte / Schimmel",{cls:"full"})}
+      </div>${fotoBlock("auffaellig",["Foto 1","Foto 2"])}`)}`)}
+  ${sec(6,"Besonderheiten / Sonstiges",sonstigesBlock())}
+  ${sec(7,"Gespräch Eigentümer/in",`<div class="fg">
+    ${inp("wuensche","Wünsche / Ziele",{typ:"lang",cls:"full"})}
+    ${chips("zeithorizont","Zeithorizont",["< 2 Jahre","2–5 Jahre","5–10 Jahre","> 10 Jahre","unklar"],{cls:"full"})}
+    ${inp("budget","Budget / Finanzierung",{cls:"w2"})}
+    ${chips("etappierung","Etappierung gewünscht",["ja","nein","offen"])}
+    ${chips("int_heizung","Interesse Heizungsersatz",["ja","eventuell","nein"])}
+    ${chips("int_pv","Interesse PV",["ja","eventuell","nein"])}
+    ${chips("int_daemmung","Interesse Dämmung / Fenster",["ja","eventuell","nein"])}
+    ${chips("foerderung","Förderbeiträge abklären",["ja","eventuell","nein"])}
+    ${inp("massnahmen","Bereits geplante Massnahmen",{typ:"lang",cls:"full"})}
+  </div>`)}
+  ${sec(8,"Notizen &amp; Zusammenfassung",`
+    ${inp("notizen","Notizen",{typ:"lang"})}
+    ${fotoBlock("notizen",["Skizze 1","Skizze 2"])}
+    ${karte("Zusammenfassung für die Dokumentation",`<p class="hint" style="margin:0">Erscheint in der Dokumentation unter «Auf einen Blick». Leer lassen = das Tool schreibt die Zusammenfassung automatisch aus deinen Angaben.</p>
+      <textarea class="in" data-k="zusammenfassung" style="min-height:260px" placeholder="${esc(zusammenfassungVorschlag())}">${esc(v("zusammenfassung"))}</textarea>
+      <div><button type="button" class="btn small" id="btnZusVorschlag">Vorschlag einfügen und anpassen</button></div>`)}`)}
+  </div></div>`;
+  navZeichnen();bildBelegen();fortschritt();solarBildLaden();
+  kartenVorbereiten();
+  window.scrollTo(0,sy);
+}
+/* ---------- Unterlagen: Kacheln mit Status ---------- */
+const UL_ICON={
+  u_plaene:'<path d="M8 6h22l10 10v26H8z"/><path d="M30 6v10h10"/><path d="M14 24h20v12H14zM24 24v12M14 30h10"/>',
+  u_verbrauch:'<path d="M8 40h32"/><path d="M12 40V28M20 40V20M28 40V24M36 40V12"/><path d="M10 18l9-7 8 5 11-9"/>',
+  u_rechnungen:'<path d="M12 5h24v38l-4-3-4 3-4-3-4 3-4-3-4 3z"/><path d="M18 14h12M18 21h12M18 28h7"/>',
+  u_aufbauten:'<path d="M24 7 42 16 24 25 6 16z"/><path d="M6 24l18 9 18-9"/><path d="M6 32l18 9 18-9"/>',
+  u_geak:'<rect x="9" y="6" width="30" height="36" rx="2"/><path d="M15 14h10M15 20h14M15 26h18M15 32h12"/><path d="M33 14h0"/>',
+  u_datenblatt:'<path d="M10 6h20l8 8v28H10z"/><path d="M30 6v8h8"/><circle cx="24" cy="28" r="6"/><path d="M24 19v3M24 34v3M15 28h3M30 28h3"/>',
+  u_strom:'<path d="M27 4 11 27h11l-3 17 18-25H26z"/>'
+};
+const UL_STATUS=[["vorhanden","vorhanden","ok"],["nachfordern","nachfordern","warn"],["fehlt","fehlt","bad"],["n. a.","n. a.","mut"]];
+function unterlagenBlock(){
+  const f=ba.f;
+  const anz=st=>UNTERLAGEN.filter(([k])=>f[k]===st).length;
+  const offen=UNTERLAGEN.filter(([k])=>!f[k]).length;
+  const kacheln=UNTERLAGEN.map(([k,l])=>{
+    const m=l.match(/^(.*?)\s*\((.*)\)\s*$/);const titel=m?m[1]:l,zus=m?m[2]:"";
+    const st=f[k]||"";const cls=(UL_STATUS.find(x=>x[0]===st)||[,,"leer"])[2];
+    const bem=v(k+"_bem");
+    return `<div class="ul-k st-${cls}">
+      <div class="ul-ic"><svg viewBox="0 0 48 48" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">${UL_ICON[k]||""}</svg></div>
+      <div class="ul-m">
+        <div class="ul-t">${esc(titel)}${zus?`<small>${esc(zus)}</small>`:""}</div>
+        <div class="seg" data-chips="${k}">${UL_STATUS.map(([val,txt,c])=>`<button type="button" class="chip ${c} ${st===val?"on":""}" data-v="${esc(val)}">${txt}</button>`).join("")}</div>
+        ${bem||ulBemOffen.has(k)?`<input class="in ul-bem" data-k="${k}_bem" placeholder="Bemerkung, z. B. bis wann, bei wem" value="${esc(bem)}">`:`<button type="button" class="ul-plus" data-ulbem="${k}">+ Bemerkung</button>`}
+      </div></div>`;}).join("");
+  const kopf=`<div class="ul-sum">
+      <span class="s ok"><b>${anz("vorhanden")}</b> vorhanden</span>
+      <span class="s warn"><b>${anz("nachfordern")}</b> nachfordern</span>
+      <span class="s bad"><b>${anz("fehlt")}</b> fehlt</span>
+      ${offen?`<span class="s leer"><b>${offen}</b> offen</span>`:""}
+      <span class="grow"></span>
+      <button type="button" class="btn small" id="btnNachf" ${anz("nachfordern")+anz("fehlt")?"":"disabled"} title="Text für eine E-Mail an den Eigentümer in die Zwischenablage kopieren">✉ Nachforderung kopieren</button>
+    </div>`;
+  return karte("Unterlagen",kopf+`<div class="ul-grid">${kacheln}</div>`);
+}
+const ulBemOffen=new Set();
+function nachforderungText(){
+  const f=ba.f;
+  const liste=UNTERLAGEN.filter(([k])=>f[k]==="nachfordern"||f[k]==="fehlt").map(([k,l])=>"- "+l);
+  const name=(f.eigentuemer||"").trim();
+  return `Guten Tag${name?" "+name:""}
+
+Vielen Dank für die Begehung${f.begehung_d?" vom "+datum(f.begehung_d):""}. Für den GEAK Plus ${f.objekt?"«"+f.objekt+"» ":""}benötige ich noch folgende Unterlagen:
+
+${liste.join("\n")}
+
+Sie können mir diese gerne per E-Mail an ${ICH.email||"mich"} senden.
+
+Freundliche Grüsse
+${anzeigeName()}
+${ICH.firma||""}`;
+}
+async function nachforderungKopieren(){
+  const t=nachforderungText();
+  try{await navigator.clipboard.writeText(t);}catch(e){const x=document.createElement("textarea");x.value=t;document.body.appendChild(x);x.select();document.execCommand("copy");x.remove();}
+  toast("Text kopiert – in Outlook einfügen (Ctrl+V)");
+}
+const BT_MEHRFACH={fassade:["weitere Fassade / Aussenwand","(anderer Wandtyp / Anbau)","Bezeichnung, z. B. Altbau Mauerwerk / Anbau Holz"]};
+function bauteilKarte(k){
+  const b=BAUTEILE.find(x=>x[0]===k);if(!b)return "";const [,t,zus,labels]=b;
+  if(BT_MEHRFACH[k]){
+    const ids=gruppenIds(k),[addTxt,addZus,ph]=BT_MEHRFACH[k];
+    return karte(t,ids.map((id,i)=>`<div class="fgruppe">${gruppeKopf(k,id,i,ids.length,ph)}<div class="fg">
+        ${inp(fk(k+"_konstr",id),"Konstruktion",{cls:"w2",ph:"z. B. Zweischalenmauerwerk",quelle:true})}
+        ${inp(fk(k+"_daemm",id),"Dämmung",{typ:"zahl",einheit:"cm",quelle:true})}
+        ${inp(fk(k+"_jahr",id),"Baujahr / Sanierung",{typ:"jahr",quelle:true})}
+        ${zustand(fk(k+"_zust",id))}
+        ${inp(fk(k+"_bem",id),"Notiz",{cls:"full",ph:"Besonderheiten"})}
+      </div>${fotoBlock(fk(k,id),labels)}</div>`).join("")+
+      `<button type="button" class="fg-add" data-gadd="${k}">+ ${addTxt} <small>${addZus}</small></button>`,ids.length>1?ids.length+" Gruppen":"");
+  }
+  return karte(t,`<div class="fg">
+      ${zus?chips(zus[0],zus[1],zus[2],{cls:"full"}):""}
+      ${inp(k+"_konstr","Konstruktion",{cls:"w2",ph:"z. B. Zweischalenmauerwerk",quelle:true})}
+      ${inp(k+"_daemm","Dämmung",{typ:"zahl",einheit:"cm",quelle:true})}
+      ${inp(k+"_jahr","Baujahr / Sanierung",{typ:"jahr",quelle:true})}
+      ${zustand(k+"_zust")}
+      ${inp(k+"_bem","Notiz",{cls:"full",ph:"Besonderheiten"})}
+    </div>${fotoBlock(k,labels)}`,zustandMarke(ba.f[k+"_zust"]));
+}
+/* ---------- Fenster: mehrere Gruppen (z. B. verschiedene Baujahre) ----------
+   Gruppe 1 nutzt die bisherigen Felder (fenster_jahr, verglasung …),
+   weitere Gruppen hängen «__<id>» an (fenster_jahr__a1b2 …). */
+const gruppenIds=name=>["1"].concat(Array.isArray(ba.f[name+"_gruppen"])?ba.f[name+"_gruppen"]:[]);
+const fensterIds=()=>gruppenIds("fenster");
+const fk=(k,id)=>id==="1"?k:k+"__"+id;
+const fFoto=id=>fk("fenster",id);
+function gruppeNeu(name){
+  ba.f[name+"_gruppen"]=(Array.isArray(ba.f[name+"_gruppen"])?ba.f[name+"_gruppen"]:[]).concat([Math.random().toString(36).slice(2,6)]);
+  geaendert();zeichneAufnahme();
+}
+async function gruppeWeg(name,id,was){
+  const fotos=(ba.fotos[fk(name,id)]||[]).length;
+  if(!confirm((was||"Diesen Eintrag")+(fotos?" mit "+fotos+" Fotos":"")+" entfernen?"))return;
+  for(const p of ba.fotos[fk(name,id)]||[]){try{await Speicher.loeschen(pfadBA()+"/"+p.datei);}catch(e){}}
+  delete ba.fotos[fk(name,id)];
+  Object.keys(ba.f).filter(k=>k.endsWith("__"+id)).forEach(k=>delete ba.f[k]);
+  ba.f[name+"_gruppen"]=ba.f[name+"_gruppen"].filter(x=>x!==id);
+  await speichernJetzt();zeichneAufnahme();
+}
+function gruppeKopf(name,id,i,n,ph){
+  return `<div class="fg-kopf"><span class="fg-nr">${i+1}</span>
+    <input class="in fg-bez" data-k="${fk(name+"_bez",id)}" placeholder="${n>1?ph:"Bezeichnung (optional)"}" value="${esc(v(fk(name+"_bez",id)))}">
+    ${zustandMarke(ba.f[fk(name+"_zust",id)])}
+    ${id!=="1"?`<button type="button" class="btn danger small" data-gdel="${name}:${id}">Entfernen</button>`:""}</div>`;
+}
+function fensterKarte(){
+  const ids=fensterIds();
+  const gruppe=(id,i)=>`<div class="fgruppe">
+      ${gruppeKopf("fenster",id,i,ids.length,"Bezeichnung, z. B. Altbau / Anbau / EG Süd")}
+      <div class="fg">
+        ${inp(fk("fenster_jahr",id),"Baujahr",{typ:"jahr",quelle:true})}
+        ${chips(fk("rahmen",id),"Rahmen",["Holz","Kunststoff","Holz-Metall","Metall"],{cls:"w2"})}
+        ${chips(fk("verglasung",id),"Verglasung",["1-fach","2-fach IV","3-fach IV","Doppelfenster"],{cls:"w2"})}
+        ${zustand(fk("fenster_zust",id))}
+        ${inp(fk("fenster_bem",id),"Notiz",{cls:"full",ph:"z. B. Lage, Anzahl, Besonderheiten"})}
+      </div>${fotoBlock(fFoto(id),["Übersicht","Glasstempel"])}</div>`;
+  return karte("Fenster",`
+    ${ids.map(gruppe).join("")}
+    <button type="button" class="fg-add" data-gadd="fenster">+ weitere Fenstergruppe <small>(anderes Baujahr / andere Fenster)</small></button>
+    <div class="fg fg-allg">
+      ${chips("sonnenschutz","Sonnenschutz <small>(mehrere möglich)</small>",["Rollläden","Lamellenstoren","Stoffstoren / Markisen","Fensterläden","keiner"],{cls:"full",multi:true})}
+    </div>`,ids.length>1?`${ids.length} Gruppen`:"");
+}
+/* ---------- Besonderheiten / Sonstiges: beliebig viele Einträge ---------- */
+function sonstigesBlock(){
+  const ids=gruppenIds("sonst");
+  return ids.map((id,i)=>`<div class="fgruppe sonst">
+      <div class="fg-kopf"><span class="fg-nr">${i+1}</span>
+        <input class="in fg-bez" data-k="${fk("sonst_titel",id)}" placeholder="Titel, z. B. Sauna im UG / Wasserschaden Bad / Asbestverdacht" value="${esc(v(fk("sonst_titel",id)))}">
+        ${id!=="1"?`<button type="button" class="btn danger small" data-gdel="sonst:${id}">Entfernen</button>`:""}</div>
+      ${inp(fk("sonst_bem",id),"Bemerkung",{typ:"lang"})}
+      ${fotoBlock(fk("sonst",id),["Foto 1","Foto 2"])}</div>`).join("")+
+    `<button type="button" class="fg-add" data-gadd="sonst">+ weitere Besonderheit</button>`;
+}
+
+/* ---------- Zusammenfassung automatisch aus den Angaben ----------
+   Aufbau: Abschnitte mit Titelzeile, getrennt durch eine Leerzeile.
+   So bleibt der Text auch im Eingabefeld gut bearbeitbar. */
+// Dämmstärke als Text: «4 cm», «4.5–5 cm», «keine» (auch wenn «Keine» oder «0» eingetragen ist)
+function dmArt(x){const t=String(x==null?"":x).trim();if(!t)return["",""];if(/^(kein|ohne|nein|0+([.,]0+)?$)/i.test(t))return["keine",t];if(/^[\d.,\s–-]+$/.test(t))return["zahl",t.replace(/\s*-\s*/,"–")];return["text",t];}
+function dmTxt(x){const [a,t]=dmArt(x);return a==="keine"?"keine":a==="zahl"?t+" cm":t;}
+function zusammenfassungVorschlag(){
+  const f=ba.f, kats=Array.isArray(f.kategorien)?f.kategorien:[];
+  const und=a=>a.length>1?a.slice(0,-1).join(", ")+" und "+a[a.length-1]:(a[0]||"");
+  const anz=n=>["","eine","zwei","drei","vier","fünf"][n]||String(n);
+  const ann=k=>f[k+"_q"]==="Annahme"?" (angenommen)":"";
+  const ort=(f.plzort||"").replace(/^\d{4}\s*/,"").trim();
+  let name=(f.objekt||"").trim();
+  if(ort&&name.endsWith(", "+ort))name=name.slice(0,-(ort.length+2));
+  const abschnitte=[];
+  const abschnitt=(titel,saetze)=>{const t=saetze.filter(Boolean).join(" ").replace(/\.(\s*\.)+/g,".").replace(/:\s*\./g,".");if(t)abschnitte.push(titel+"\n"+t);};
+
+  // Objekt
+  const o=[];
+  o.push((name?"Das Objekt «"+name+"»":"Das Gebäude")+(ort?" in "+ort:"")+(f.baujahr?" wurde "+f.baujahr+ann("baujahr")+" erstellt":" wurde begangen")+(f.sanierung?" und "+f.sanierung+" zuletzt grösser saniert":"")+".");
+  const ebfT=ebfTotal();
+  const teile=kats.map(k=>{const n=(KATEGORIEN.find(x=>x[0]===k)||[,""])[1];const e=zahlW(f["ebf_"+k]);return e?e.toLocaleString("de-CH")+" m² "+n:n;});
+  if(f.geschosse||ebfT){
+    let t="Es umfasst";
+    if(f.geschosse)t+=" "+f.geschosse+" beheizte Geschosse"+(f.einheiten?" mit "+(/^\d+$/.test(String(f.einheiten).trim())?f.einheiten+(+f.einheiten===1?" Nutzeinheit":" Nutzeinheiten"):f.einheiten):"");
+    if(ebfT)t+=(f.geschosse?" und":"")+" eine Energiebezugsfläche von "+ebfT.toLocaleString("de-CH")+" m²"+ann("ebf")+(teile.length>1?", davon "+und(teile):teile.length?" ("+teile[0].replace(/^[\d'’.]+ m² /,"")+")":"");
+    o.push(t+".");
+  }
+  if(f.begehung_d)o.push("Die Begehung fand am "+datum(f.begehung_d)+" statt."+(f.teilnehmende?" Anwesend: "+f.teilnehmende.replace(/[,.\s]+$/,"")+".":""));
+  abschnitt("Objekt",o);
+
+  // Gebäudehülle
+  const h=[];
+  const fas=gruppenIds("fassade").map(id=>{const k=fk("fassade_konstr",id),d=fk("fassade_daemm",id),j=fk("fassade_jahr",id);
+    const was=f[k]||f[fk("fassade_bez",id)];if(!was)return "";
+    const [da,dt]=dmArt(f[d]);
+    const det=[da==="keine"?"ohne Dämmung"+ann(d):da==="zahl"?dt+(/dämm/i.test(was)?" cm":" cm Dämmung")+ann(d):da?"Dämmung "+dt+ann(d):"",f[j]?"Baujahr "+f[j]:""].filter(Boolean);
+    return was+(det.length?" ("+det.join(", ")+")":"");}).filter(Boolean);
+  if(fas.length)h.push(fas.length>1?"Die Fassade besteht aus "+anz(fas.length)+" Teilen: "+und(fas)+".":"Die Fassade besteht aus "+fas[0]+".");
+  if(f.dachtyp||f.dach_daemm||f.dach_konstr){
+    const [da,dt]=dmArt(f.dach_daemm);
+    const d=da==="keine"?" ist ungedämmt"+ann("dach_daemm"):da==="zahl"?" ist mit rund "+dt+" cm gedämmt"+ann("dach_daemm"):da?" ist gedämmt ("+dt+")"+ann("dach_daemm"):" wurde aufgenommen";
+    h.push("Das "+(f.dachtyp||"Dach")+(f.dach_konstr?" ("+f.dach_konstr+")":"")+d+(f.dach_jahr?", Baujahr "+f.dach_jahr:"")+"."+(f.estrich?(/kein/i.test(f.estrich)?" Ein Estrich ist nicht vorhanden.":" Der Estrich ist "+f.estrich+"."):""));
+  }
+  const fen=fensterIds().map(id=>{const j=f[fk("fenster_jahr",id)],v=f[fk("verglasung",id)],b=f[fk("fenster_bez",id)];
+    return j||v?(j||"unbekanntes Baujahr")+(v?" ("+v+")":"")+(b?" – "+b:""):"";}).filter(Boolean);
+  if(fen.length)h.push(fen.length>1?"Die Fenster stammen aus "+anz(fen.length)+" Bauphasen: "+und(fen)+".":"Die Fenster stammen aus "+(/^\d{4}/.test(fen[0])?"dem Jahr ":"")+fen[0]+".");
+  if(!leer(f.sonnenschutz))h.push("Als Sonnenschutz dienen "+und([].concat(f.sonnenschutz))+".");
+  const unten=[f.kellerdecke_jahr||f.kellerdecke_daemm?"Kellerdecke"+(f.kellerdecke_daemm?(dmArt(f.kellerdecke_daemm)[0]==="keine"?" ohne Dämmung":" mit "+dmTxt(f.kellerdecke_daemm)+" Dämmung"):"")+(f.kellerdecke_jahr?" ("+f.kellerdecke_jahr+")":""):"",
+    f.erdreich_konstr?"Wände gegen Erdreich aus "+f.erdreich_konstr:""].filter(Boolean);
+  if(unten.length)h.push("Im Untergeschoss: "+und(unten)+(f.keller?", Keller "+f.keller:"")+".");
+  if(f.waermebruecken)h.push("Auffällige Wärmebrücken: "+f.waermebruecken+".");
+  if(f.schaeden)h.push("Schäden / Feuchte: "+f.schaeden+".");
+  abschnitt("Gebäudehülle",h);
+
+  // Gebäudetechnik
+  const t=[];
+  const ERZ={"Heizöl":"einem Ölkessel","Erdgas":"einem Gaskessel","Fernwärme":"Fernwärme","Stückholz":"einem Stückholzkessel","Pellets":"einer Pelletheizung","Holzschnitzel":"einer Holzschnitzelheizung",
+    "WP Luft/Wasser":"einer Luft/Wasser-Wärmepumpe","WP Erdsonde":"einer Erdsonden-Wärmepumpe","WP Grundwasser":"einer Grundwasser-Wärmepumpe","Elektro zentral":"einer zentralen Elektroheizung","Elektro direkt":"Elektro-Direktheizungen"};
+  if(f.h_system_b){
+    const d=[f.h_marke_b,f.h_baujahr_b?"Baujahr "+f.h_baujahr_b:"",f.h_leistung_b?f.h_leistung_b+" kW":""].filter(Boolean);
+    t.push("Die Wärme wird mit "+(ERZ[f.h_system_b]||f.h_system_b)+" erzeugt"+(d.length?" ("+d.join(", ")+")":"")+
+      (f.h_abgabe_b?" und über "+f.h_abgabe_b+(f.h_regul_b&&f.h_regul_b!=="keine"?" mit "+({"Thermostatventile":"Thermostatventilen","Raumthermostate":"Raumthermostaten"}[f.h_regul_b]||f.h_regul_b):"")+" abgegeben":"")+".");
+  }
+  if(f.w_erzeugung_b)t.push("Das Warmwasser wird "+(f.w_zentral_b?f.w_zentral_b+" ":"")+(f.w_erzeugung_b==="über Heizung"?"über die Heizung":"mit "+f.w_erzeugung_b)+" erzeugt"+(f.w_warmhaltung_b&&f.w_warmhaltung_b!=="keine"?", die Warmhaltung erfolgt über "+f.w_warmhaltung_b:"")+".");
+  if(f.l_art_b)t.push("Die Lüftung erfolgt über "+f.l_art_b+(f.l_kuehlung_b==="ja"?", eine Kühlung ist vorhanden":"")+".");
+  if(f.pv)t.push(f.pv==="ja"?"Eine PV-Anlage ist vorhanden.":"Eine PV-Anlage ist nicht vorhanden"+(f.pv_geeignet==="ja"?", das Dach wäre dafür geeignet.":f.pv_geeignet==="teilweise"?"; das Dach ist nur teilweise geeignet."+(f.pv_grund?" Grund: "+f.pv_grund.trim().replace(/\.$/,"")+".":""):f.pv_geeignet==="nein"?"; das Dach ist nicht geeignet."+(f.pv_grund?" Grund: "+f.pv_grund.trim().replace(/\.$/,"")+".":""):"."));
+  if(f.beleuchtung)t.push("Die Beleuchtung ist "+(f.beleuchtung==="LED"?"auf LED umgestellt":f.beleuchtung==="teilweise LED"?"teilweise auf LED umgestellt":"noch konventionell")+".");
+  const neu=[f.h_system_n?(ERZ[f.h_system_n]||f.h_system_n).replace(/^einer? /,"eine ").replace(/^einem /,"ein ")+(f.h_leistung_n?" mit "+f.h_leistung_n+" kW":""):"",
+    f.h_abgabe_n&&f.h_abgabe_n!==f.h_abgabe_b?f.h_abgabe_n+" als Wärmeabgabe":"",f.w_erzeugung_n&&f.w_erzeugung_n!==f.w_erzeugung_b?"Warmwasser "+f.w_erzeugung_n:""].filter(Boolean);
+  if(neu.length)t.push("Geplant ist "+und(neu)+".");
+  abschnitt("Gebäudetechnik",t);
+
+  // Nutzung & Besonderheiten
+  const n=[];
+  if(kats.includes("VI")&&(f.gastro_geraete||f.gastro_sitzplaetze)){
+    const g=[].concat(f.gastro_geraete||[]);
+    n.push("Das Restaurant"+(f.gastro_sitzplaetze?" mit "+f.gastro_sitzplaetze+" Sitzplätzen":"")+(f.gastro_betrieb?" wird "+f.gastro_betrieb.toLowerCase()+" betrieben":" ist in Betrieb")+"."+(g.length?" Die Gastroküche"+(f.gastro_energie?" (Kochen mit "+f.gastro_energie+")":"")+" ist ausgestattet mit "+und(g)+".":""));
+  }
+  if(f.grossverbraucher)n.push("Grössere Stromverbraucher: "+f.grossverbraucher+".");
+  gruppenIds("sonst").forEach(id=>{const ti=(f[fk("sonst_titel",id)]||"").trim(),b=(f[fk("sonst_bem",id)]||"").trim();if(ti||b)n.push(ti&&b?ti+": "+b.replace(/\.$/,"")+".":(ti||b).replace(/[.:]$/,"")+".");});
+  abschnitt("Nutzung & Besonderheiten",n);
+
+  // Offene Punkte
+  const off=[];
+  const ul=UNTERLAGEN.filter(([k])=>f[k]==="fehlt"||f[k]==="nachfordern").map(([,l])=>l.replace(/\s*\(.*\)/,""));
+  if(ul.length)off.push("Noch ausstehend sind folgende Unterlagen: "+und(ul)+".");
+  const annahmen=Object.keys(f).filter(k=>k.endsWith("_q")&&f[k]==="Annahme").length;
+  if(annahmen)off.push(annahmen===1?"Eine Angabe beruht auf einer Annahme und ist noch zu bestätigen.":annahmen+" Angaben beruhen auf Annahmen und sind noch zu bestätigen.");
+  abschnitt("Offene Punkte",off);
+
+  return abschnitte.join("\n\n");
+}
+
+/* =====================================================================
+   GWR – Gebäudedaten aus dem eidg. Gebäude- und Wohnungsregister
+   (öffentliche Schnittstelle api3.geo.admin.ch, Quelle: BFS)
+   ===================================================================== */
+const GWR_API="https://api3.geo.admin.ch/rest/services/api";
+const GWR_KAT={1110:"II",1121:"II",1122:"I",1130:"I",1211:"I",1212:"I",1220:"III",1230:"V",1231:"VI",1251:"IX",1252:"X",1261:"VII",1262:"VII",1272:"VII",1263:"IV",1264:"VIII",1265:"XI"};
+const GWR_KLASSE={1110:"Gebäude mit einer Wohnung",1121:"Gebäude mit zwei Wohnungen",1122:"Gebäude mit drei oder mehr Wohnungen",1130:"Wohngebäude für Gemeinschaften",1211:"Hotelgebäude",1212:"andere Gebäude für Kurzfristbeherbergung",1220:"Bürogebäude",1230:"Gross- und Einzelhandel",1231:"Restaurants und Bars",1251:"Industriegebäude",1252:"Behälter, Silos und Lager",1261:"Kultur und Freizeit",1262:"Museen und Bibliotheken",1263:"Schul- und Hochschulgebäude",1264:"Spitäler / Pflegeeinrichtungen",1265:"Sporthallen",1272:"Kirchen / Kultgebäude",1271:"Landwirtschaftliche Betriebsgebäude"};
+const GWR_PERIODE={8011:"vor 1919",8012:"1919–1945",8013:"1946–1960",8014:"1961–1970",8015:"1971–1980",8016:"1981–1985",8017:"1986–1990",8018:"1991–1995",8019:"1996–2000",8020:"2001–2005",8021:"2006–2010",8022:"2011–2015",8023:"nach 2015"};
+function gwrHeizung(a){
+  const e=+a.genh1, z=+a.gwaerzh1;
+  if(e===7530)return "Heizöl"; if(e===7520)return "Erdgas"; if(e>=7580&&e<=7582)return "Fernwärme";
+  if(e===7541)return "Stückholz"; if(e===7543)return "Pellets"; if(e===7542)return "Holzschnitzel"; if(e===7540)return "Holz";
+  if(e===7501)return "WP Luft/Wasser"; if(e===7510||e===7511||e===7512)return "WP Erdsonde"; if(e===7513)return "WP Grundwasser";
+  if(e===7560)return z===7461?"Elektro direkt":"Elektro zentral";
+  if(e===7570)return "Solar"; if(e===7550)return "Abwärme";
+  return "";
+}
+function gwrWarmwasser(a){
+  const z=+a.gwaerzw1, e=+a.genw1;
+  if([7630,7660,7610,7631,7632].includes(z)&&e&&e===+a.genh1)return "über Heizung";
+  if(z===7640||z===7650||z===7651)return "Elektroboiler";
+  if(z===7610)return "WP-Boiler"; if(z===7620)return "Solar";
+  return "";
+}
+let gwrOffen=false;
+function gwrBox(){
+  if(ba.f.egid&&!gwrOffen)return `<div class="gwr klein noprint"><span>✓ Gebäudedaten aus dem GWR · EGID ${esc(ba.f.egid)}</span><button type="button" class="btn small" id="gwrAuf">neu holen</button></div>`;
+  const q=[ba.f.strasse,ba.f.plzort].filter(Boolean).join(" ")||(ba.f.objekt||"");
+  return `<div class="gwr noprint"><div class="gwr-k"><b>Gebäudedaten aus dem GWR holen</b><span>eidg. Gebäude- und Wohnungsregister – Adresse eingeben, Gebäude wählen, Werte prüfen und übernehmen</span></div>
+    <div class="gwr-row"><input class="in" id="gwrSuche" placeholder="Strasse Nr., Ort" value="${esc(q)}"><button type="button" class="btn" id="gwrBtn">Suchen</button></div>
+    <div id="gwrErg"></div></div>`;
+}
+async function gwrSuchen(){
+  const q=$("#gwrSuche").value.trim(), erg=$("#gwrErg");if(!q)return;
+  erg.innerHTML=`<div class="hint">Suche im GWR …</div>`;
+  try{
+    const r=await (await fetch(`${GWR_API}/SearchServer?features=ch.bfs.gebaeude_wohnungs_register&type=featuresearch&limit=8&searchText=${encodeURIComponent(q)}`)).json();
+    const l=(r.results||[]).map(x=>({id:x.attrs.featureId||x.attrs.feature_id,label:(x.attrs.label||"").replace(/<[^>]+>/g,""),w:x.weight||0}));
+    if(!l.length){erg.innerHTML=`<div class="hint">Nichts gefunden. Strasse, Hausnummer und Ort prüfen (z. B. «Hauptstrasse 163 Bettmeralp»).</div>`;return;}
+    // eindeutiger Treffer (Adresse passt genau) → direkt laden
+    if(l.length===1||l[0].w>=10*(l[1].w||1))return gwrLaden(l[0].id);
+    erg.innerHTML=`<div class="hint">Welches Gebäude?</div><div class="gwr-liste">${l.map(x=>`<button type="button" class="btn small" data-gwrid="${esc(x.id)}">${esc(x.label)}</button>`).join("")}</div>`;
+  }catch(e){erg.innerHTML=`<div class="fl-st bad">Das GWR ist gerade nicht erreichbar (keine Internetverbindung?).</div>`;}
+}
+let gwrVorschlag=[];
+async function gwrLaden(id){
+  const erg=$("#gwrErg");erg.innerHTML=`<div class="hint">Gebäudedaten werden geladen …</div>`;
+  let a;
+  try{a=(await (await fetch(`${GWR_API}/MapServer/ch.bfs.gebaeude_wohnungs_register/${encodeURIComponent(id)}?returnGeometry=false&lang=de`)).json()).feature.attributes;}
+  catch(e){erg.innerHTML=`<div class="fl-st bad">Gebäudedaten konnten nicht geladen werden.</div>`;return;}
+  const f=ba.f, v=[];   // [Feld, Bezeichnung, Wert, Anzeige]
+  const add=(k,l,w,anz)=>{if(w!==null&&w!==undefined&&w!==""&&!(Array.isArray(w)&&!w.length))v.push([k,l,w,anz||String(w)]);};
+  if(!f.objekt)add("objekt","Objektbezeichnung",a.gbez);
+  add("strasse","Strasse / Nr.",a.strname_deinr);
+  add("plzort","PLZ / Ort",a.dplz4?a.dplz4+" "+(a.dplzname||a.ggdename||""):"");
+  add("egid","EGID",a.egid);
+  add("parzelle","Parzelle Nr.",a.lparz);
+  add("baujahr","Baujahr",a.gbauj?String(a.gbauj):"");
+  add("geschosse","Geschosse (GWR: alle Geschosse)",a.gastw?String(a.gastw):"");
+  add("einheiten","Wohnungen",a.ganzwhg?a.ganzwhg+(a.ganzwhg==1?" Wohnung":" Wohnungen"):"");
+  const kat=GWR_KAT[a.gklas];
+  if(kat)add("kategorien","Gebäudekategorie",[kat],kat+" "+(KATEGORIEN.find(x=>x[0]===kat)||[,""])[1]+" (GWR: "+(GWR_KLASSE[a.gklas]||a.gklas)+")");
+  if(a.gebf){const k0=(Array.isArray(f.kategorien)&&f.kategorien[0])||kat;if(k0)add("ebf_"+k0,"EBF ("+k0+")",String(a.gebf),a.gebf+" m²");}
+  add("h_system_b","Heizung Bestand",gwrHeizung(a),gwrHeizung(a)+(a.gwaerdath1&&a.gwaerdath1!=="-"?" (gemeldet "+a.gwaerdath1+")":""));
+  add("w_erzeugung_b","Warmwasser Bestand",gwrWarmwasser(a));
+  gwrVorschlag=v;
+  const info=[a.gbaup&&!a.gbauj?"Bauperiode laut GWR: "+(GWR_PERIODE[a.gbaup]||a.gbaup):"",a.garea?"Gebäudegrundfläche "+a.garea+" m²":"",a.gbez?"Bezeichnung im GWR: «"+a.gbez+"»":""].filter(Boolean);
+  const gleich=(x,y)=>JSON.stringify(x)===JSON.stringify(y);
+  erg.innerHTML=`<table class="gwr-tab"><thead><tr><th></th><th>Feld</th><th>Wert aus GWR</th><th>Aktuell im Tool</th></tr></thead><tbody>
+    ${v.map(([k,l,w,anz],i)=>{const cur=f[k];const leerC=leer(cur);const same=!leerC&&gleich(cur,w);
+      return `<tr class="${same?"gleich":(!leerC?"anders":"")}"><td><input type="checkbox" data-gwri="${i}" ${leerC&&!(k==="einheiten"&&+a.gklas>=1200)?"checked":""} ${same?"disabled":""}></td><td>${esc(l)}</td><td><b>${esc(anz)}</b></td><td>${leerC?'<span class="hint">leer</span>':same?"✓ gleich":esc([].concat(cur).join(", "))}</td></tr>`;}).join("")}
+    </tbody></table>
+    ${info.length?`<div class="hint" style="margin-top:6px">${info.map(esc).join(" · ")}</div>`:""}
+    <div class="gwr-row" style="margin-top:8px"><button type="button" class="btn primary" id="gwrOk">Angehakte Werte übernehmen</button><button type="button" class="btn" id="gwrAbbr">Schliessen</button>
+    <span class="hint">Abweichende Werte sind nicht angehakt – das GWR ist nicht immer aktuell.</span></div>`;
+}
+async function gwrUebernehmen(){
+  let n=0;
+  document.querySelectorAll("[data-gwri]").forEach(c=>{if(!c.checked||c.disabled)return;const [k,,w]=gwrVorschlag[+c.dataset.gwri];
+    ba.f[k]=w;n++;
+    if(["baujahr","parzelle"].includes(k)||k.startsWith("ebf_"))ba.f[(k.startsWith("ebf_")?"ebf":k)+"_q"]="GWR";});
+  gwrOffen=false;await speichernJetzt();zeichneAufnahme();toast(n+" Werte aus dem GWR übernommen");
+}
+
+/* =====================================================================
+   SOLARPOTENZIAL – Daten von sonnendach.ch (BFE, über api3.geo.admin.ch)
+   Luftbild (swisstopo SWISSIMAGE) + Dachflächen farbig nach Eignung
+   ===================================================================== */
+const SOLAR_KL={1:["Gering","#00b4ff"],2:["Mittel","#ffd93b"],3:["Gut","#ffa31a"],4:["Sehr gut","#ff5a1f"],5:["Hervorragend","#c3001e"]};
+function solarRichtung(a){ // sonnendach: 0 = Süd, -90 = Ost, 90 = West, ±180 = Nord
+  const r=[["N",-180],["NO",-135],["O",-90],["SO",-45],["S",0],["SW",45],["W",90],["NW",135],["N",180]];
+  return r.reduce((b,x)=>Math.abs(x[1]-a)<Math.abs(b[1]-a)?x:b)[0];
+}
+async function gwrPunkt(){
+  // Koordinaten des Gebäudes (LV95) über EGID oder Adresse
+  const f=ba.f;let a=null;
+  if(f.egid){try{const r=await (await fetch(`${GWR_API}/MapServer/find?layer=ch.bfs.gebaeude_wohnungs_register&searchField=egid&searchText=${encodeURIComponent(f.egid)}&contains=false&returnGeometry=false`)).json();a=r.results&&r.results[0]&&r.results[0].attributes;}catch(e){}}
+  if(!a){const q=[f.strasse,f.plzort].filter(Boolean).join(" ");if(!q)return null;
+    const r=await (await fetch(`${GWR_API}/SearchServer?features=ch.bfs.gebaeude_wohnungs_register&type=featuresearch&limit=1&searchText=${encodeURIComponent(q)}`)).json();
+    const id=r.results&&r.results[0]&&(r.results[0].attrs.featureId||r.results[0].attrs.feature_id);if(!id)return null;
+    a=(await (await fetch(`${GWR_API}/MapServer/ch.bfs.gebaeude_wohnungs_register/${encodeURIComponent(id)}?returnGeometry=false`)).json()).feature.attributes;}
+  return a&&a.gkode?{x:+a.gkode,y:+a.gkodn,egid:String(a.egid)}:null;
+}
+async function solarHolen(){
+  const st=$("#solarStatus");if(st)st.textContent="Daten von sonnendach.ch werden geholt …";
+  try{
+    const p=await gwrPunkt();
+    if(!p){if(st)st.textContent="Gebäude nicht gefunden – zuerst Adresse oder EGID eintragen (oder oben «Gebäudedaten aus dem GWR holen»).";return;}
+    const d=40,env=[p.x-d,p.y-d,p.x+d,p.y+d].join(",");
+    const r=await (await fetch(`${GWR_API}/MapServer/identify?geometryType=esriGeometryEnvelope&geometry=${env}&imageDisplay=600,600,96&mapExtent=${env}&tolerance=0&layers=all:ch.bfe.solarenergie-eignung-daecher&sr=2056&returnGeometry=true&geometryFormat=geojson&lang=de`)).json();
+    let fl=(r.results||[]).filter(x=>String((x.properties||x.attributes).gwr_egid)===p.egid);
+    if(!fl.length){if(st)st.textContent="Für dieses Gebäude hat sonnendach.ch keine Dachflächen.";return;}
+    const flaechen=fl.map(x=>{const a=x.properties||x.attributes;return {klasse:a.klasse,flaeche:Math.round(a.flaeche),ertrag:Math.round(a.stromertrag||0),ausr:a.ausrichtung,neig:a.neigung,strahl:a.mstrahlung,
+      geom:(x.geometry.type==="MultiPolygon"?x.geometry.coordinates.flat():x.geometry.coordinates).map(ring=>ring.map(([gx,gy])=>[Math.round(gx*10)/10,Math.round(gy*10)/10]))};})
+      .sort((a,b)=>b.klasse-a.klasse||b.flaeche-a.flaeche);
+    // Ausschnitt: alle Dachflächen + Rand, quadratisch
+    let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;flaechen.forEach(q=>q.geom.flat().forEach(([gx,gy])=>{x0=Math.min(x0,gx);y0=Math.min(y0,gy);x1=Math.max(x1,gx);y1=Math.max(y1,gy);}));
+    const cx=(x0+x1)/2,cy=(y0+y1)/2,h=Math.max(x1-x0,y1-y0)/2+8,bbox=[cx-h,cy-h,cx+h,cy+h].map(v=>Math.round(v*10)/10);
+    // Luftbild speichern, damit die Dokumentation auch offline funktioniert
+    const img=await (await fetch(`https://wms.geo.admin.ch/?SERVICE=WMS&VERSION=1.3.0&REQUEST=GetMap&LAYERS=ch.swisstopo.swissimage&STYLES=&CRS=EPSG:2056&BBOX=${bbox.join(",")}&WIDTH=900&HEIGHT=900&FORMAT=image/jpeg`)).blob();
+    const datei="Fotos/solar_luftbild.jpg";await Speicher.schreibenDatei(pfadBA()+"/"+datei,img);bildCache.delete(datei);
+    ba.f.solar={egid:p.egid,datum:heute(),bbox,bild:datei,flaechen};
+    // Eignung als Vorschlag, wenn noch nichts gewählt
+    const gut=flaechen.filter(q=>q.klasse>=4).reduce((s,q)=>s+q.flaeche,0),mittel=flaechen.filter(q=>q.klasse===3).reduce((s,q)=>s+q.flaeche,0);
+    if(!ba.f.pv_geeignet)ba.f.pv_geeignet=gut>=20?"ja":(gut+mittel)>=20?"teilweise":"nein";
+    await speichernJetzt();zeichneAufnahme();toast("Solarpotenzial übernommen");
+  }catch(e){if(st)st.textContent="sonnendach.ch ist gerade nicht erreichbar ("+e.message+").";}
+}
+// Luftbild mit farbigen Dachflächen + Tabelle (im Tool und in der Dokumentation)
+function solarBild(url){
+  const S=ba.f.solar,[bx0,by0,bx1,by1]=S.bbox,W=bx1-bx0,H=by1-by0;
+  const pt=([gx,gy])=>((gx-bx0)/W*1000).toFixed(1)+","+((by1-gy)/H*1000).toFixed(1);
+  return `<div class="solar-bild"><img src="${url}" alt="Luftbild"><svg viewBox="0 0 1000 1000" preserveAspectRatio="none">${S.flaechen.map(q=>q.geom.map(ring=>`<polygon points="${ring.map(pt).join(" ")}" fill="${SOLAR_KL[q.klasse][1]}" fill-opacity=".72" stroke="#fff" stroke-width="2.5"/>`).join("")).join("")}</svg></div>`;
+}
+function solarTabelle(){
+  const S=ba.f.solar,tot=S.flaechen.reduce((a,q)=>a+q.ertrag,0),gut=S.flaechen.filter(q=>q.klasse>=3);
+  return `<table class="solar-tab"><thead><tr><th>Eignung</th><th class="num">Fläche</th><th>Richtung</th><th class="num">Neigung</th><th class="num">Ertrag</th></tr></thead><tbody>
+    ${S.flaechen.map(q=>`<tr><td><span class="sw" style="background:${SOLAR_KL[q.klasse][1]}"></span>${SOLAR_KL[q.klasse][0]}</td><td class="num">${q.flaeche} m²</td><td>${q.neig<5?"flach":solarRichtung(q.ausr)}</td><td class="num">${q.neig}°</td><td class="num">${q.ertrag.toLocaleString("de-CH")} kWh</td></tr>`).join("")}
+    <tr class="sum"><td>Gut bis hervorragend</td><td class="num">${gut.reduce((a,q)=>a+q.flaeche,0)} m²</td><td></td><td></td><td class="num">${gut.reduce((a,q)=>a+q.ertrag,0).toLocaleString("de-CH")} kWh</td></tr>
+    <tr class="sum"><td>Ganzes Dach</td><td class="num">${S.flaechen.reduce((a,q)=>a+q.flaeche,0)} m²</td><td></td><td></td><td class="num">${tot.toLocaleString("de-CH")} kWh</td></tr></tbody></table>
+    <div class="solar-quelle">Stromertrag pro Jahr bei voller Belegung · Quelle: sonnendach.ch (BFE), Luftbild swisstopo · Stand ${datum(S.datum)}</div>`;
+}
+function solarAnsicht(){
+  const S=ba.f.solar;
+  if(!S)return `<div class="solar-leer"><button type="button" class="btn" id="solarBtn">☀ Solarpotenzial holen (sonnendach.ch)</button><span id="solarStatus" class="hint">Zeigt das Dach auf dem Luftbild, farbig nach Eignung, mit möglichem Stromertrag.</span></div>`;
+  return `<div class="solar-inh"><div data-solarbild>${solarBild("")}</div><div>${solarTabelle()}<div style="margin-top:8px"><button type="button" class="btn small" id="solarBtn">↻ neu holen</button> <span id="solarStatus" class="hint"></span></div></div></div>`;
+}
+async function solarBildLaden(){
+  const el=document.querySelector("[data-solarbild] img");if(!el||!ba.f.solar)return;
+  try{el.src=await bildUrl(ba.f.solar.bild);}catch(e){}
+}
+
+/* ---------- Gastroküche (erscheint bei Kategorie VI Restaurants) ---------- */
+function gastroKarte(){
+  return karte("Gastroküche",`<div class="fg">
+      ${chips("gastro_geraete","Geräte",["Kombisteamer","Kochherd / Grill","Fritteuse","Bain-Marie / Warmhalten","Geschirrspüler Haube","Geschirrspüler Durchlauf","Kühlzelle","Tiefkühlzelle","Kühlmöbel / Getränke","Eismaschine"],{cls:"full",multi:true})}
+      ${chips("gastro_energie","Kochen mit",["Elektro","Gas","gemischt"])}
+      ${chips("gastro_abzug","Küchenabzug",["mit WRG","ohne WRG","keiner"])}
+      ${chips("gastro_kaelte","Abwärme Kälte genutzt",["ja","nein"])}
+      ${inp("gastro_sitzplaetze","Sitzplätze",{typ:"zahl"})}
+      ${inp("gastro_betrieb","Betriebszeiten",{ph:"z. B. Mi–So, 10–23 Uhr / Saison"})}
+      ${inp("gastro_bem","Notiz",{cls:"full",ph:"z. B. Anschlussleistung, Alter der Geräte"})}
+    </div>${fotoBlock("gastro",["Gastroküche","Kühlzellen / Kälte","Typenschilder"])}`);
+}
+function zustandMarke(z){return z?`<span class="z z-${esc(z)}">${esc(z)}</span>`:"";}
+
+/* Kapitel-Navigation: aktives Kapitel hervorheben */
+let spyObs=null;
+function scrollSpy(){
+  if(spyObs)spyObs.disconnect();
+  spyObs=new IntersectionObserver(es=>{es.forEach(e=>{if(e.isIntersecting){const id=e.target.id.slice(4);document.querySelectorAll("#baNav a").forEach(a=>a.classList.toggle("akt",a.dataset.sec===id));}});},{rootMargin:"-30% 0px -60% 0px"});
+  document.querySelectorAll("section.sec").forEach(s=>spyObs.observe(s));
+}
+
+/* =====================================================================
+   EXCEL ÜBERNEHMEN – liest deine «Checkliste Bauaufnahme GEAK Plus»
+   Gesucht wird über die Beschriftungen in Spalte A, nicht über feste
+   Zellen. Neue Zeilen im Excel stören darum nicht.
+   ===================================================================== */
+async function xlsxLesen(datei){
+  const zip=await JSZip.loadAsync(await datei.arrayBuffer());
+  const txt=async p=>{const f=zip.file(p);return f?await f.async("string"):"";};
+  const dp=new DOMParser();
+  const ss=[];
+  const sx=await txt("xl/sharedStrings.xml");
+  if(sx)dp.parseFromString(sx,"application/xml").querySelectorAll("si").forEach(si=>ss.push([...si.getElementsByTagName("t")].map(t=>t.textContent).join("")));
+  // erstes Arbeitsblatt
+  const wb=dp.parseFromString(await txt("xl/workbook.xml"),"application/xml");
+  const rels=dp.parseFromString(await txt("xl/_rels/workbook.xml.rels"),"application/xml");
+  const s1=wb.getElementsByTagName("sheet")[0];
+  const rid=s1.getAttribute("r:id")||s1.getAttributeNS("http://schemas.openxmlformats.org/officeDocument/2006/relationships","id");
+  let ziel=[...rels.getElementsByTagName("Relationship")].find(r=>r.getAttribute("Id")===rid).getAttribute("Target");
+  ziel=ziel.startsWith("/")?ziel.slice(1):"xl/"+ziel.replace(/^\.\//,"");
+  const sh=dp.parseFromString(await txt(ziel),"application/xml");
+  const zellen={};   // {zeile:{A:wert,B:wert,…}}
+  sh.querySelectorAll("sheetData c").forEach(c=>{
+    const ref=c.getAttribute("r"),m=ref.match(/^([A-Z]+)(\d+)$/);if(!m)return;
+    const t=c.getAttribute("t"),vv=c.getElementsByTagName("v")[0];let w;
+    if(t==="s")w=ss[+vv.textContent];
+    else if(t==="inlineStr")w=[...c.getElementsByTagName("t")].map(x=>x.textContent).join("");
+    else if(t==="b")w=vv&&vv.textContent==="1"?"ja":"nein";
+    else if(vv)w=Number(vv.textContent);
+    if(w===undefined||w==="")return;
+    (zellen[m[2]]=zellen[m[2]]||{})[m[1]]=typeof w==="string"?w.trim():w;
+  });
+  return zellen;
+}
+const xlDatum=n=>{if(typeof n!=="number")return String(n);const d=new Date(Math.round((n-25569)*864e5));return d.toISOString().slice(0,10);};
+const xlZeit=n=>{if(typeof n!=="number")return String(n);const m=Math.round((n%1)*1440);return pad(Math.floor(m/60))+":"+pad(m%60);};
+const txtW=x=>typeof x==="number"?String(Math.round(x*100)/100):String(x??"").trim();
+function zustandKurz(x){x=txtW(x).toLowerCase();if(!x)return "";if(x==="i"||x.startsWith("intakt"))return "I";if(x==="la"||x.startsWith("leicht"))return "LA";if(x==="a"||x.startsWith("abgenutzt"))return "A";return txtW(x);}
+function katAusText(x){
+  const t=txtW(x);const out=[];
+  t.split(/[,;\/+]| und /).map(s=>s.trim()).filter(Boolean).forEach(s=>{
+    const r=KATEGORIEN.find(([k,n])=>s.toUpperCase()===k||s.toLowerCase()===n.toLowerCase()||n.toLowerCase().includes(s.toLowerCase())&&s.length>3);
+    if(r)out.push(r[0]);else out.push(...katAusName(s));
+  });
+  return [...new Set(out)];
+}
+
+/* Regeln: [Abschnitt, Beschriftung (Anfang, klein), {Spalte: Feld}] */
+const XL_REGELN=[
+  ["objekt","objektbezeichnung",{B:"objekt"}],["objekt","strasse",{B:"strasse"}],["objekt","plz",{B:"plzort"}],["objekt","kanton",{B:"kanton"}],
+  ["objekt","eigentümer",{B:"eigentuemer"}],["objekt","kontakt",{B:"kontakt"}],["objekt","architekt",{B:"architekt"}],
+  ["objekt","egid",{B:"egid"}],["objekt","parzelle",{B:"parzelle"}],["objekt","teilnehm",{B:"teilnehmende"}],
+  ["objekt","baujahr",{B:"baujahr"}],["objekt","letzte",{B:"sanierung"}],["objekt","bauweise",{B:"bauweise"}],
+  ["objekt","beheizte geschosse",{B:"geschosse"}],["objekt","wohnungen",{B:"einheiten"}],
+  ["huelle","dach",{B:"dach_konstr",C:"dach_daemm",D:"dach_jahr",E:"dach_zust",F:"dach_bem"}],
+  ["huelle","estrich",{B:"estrich_konstr",C:"estrich_daemm",D:"estrich_jahr",E:"estrich_zust",F:"estrich_bem"}],
+  ["huelle","fassade",{B:"fassade_konstr",C:"fassade_daemm",D:"fassade_jahr",E:"fassade_zust",F:"fassade_bem"}],
+  ["huelle","fenster",{B:"fenster_konstr",D:"fenster_jahr",E:"fenster_zust",F:"fenster_bem"}],
+  ["huelle","kellerdecke",{B:"kellerdecke_konstr",C:"kellerdecke_daemm",D:"kellerdecke_jahr",E:"kellerdecke_zust",F:"kellerdecke_bem"}],
+  ["huelle","wand / boden gegen erdreich",{B:"erdreich_konstr",C:"erdreich_daemm",D:"erdreich_jahr",E:"erdreich_zust",F:"erdreich_bem"}],
+  ["allg","dachtyp",{B:"dachtyp",D:"+dach_bem"}],["allg","estrich",{B:"estrich",D:"+estrich_bem"}],["allg","keller",{B:"keller",D:"+kellerdecke_bem"}],
+  ["allg","verglasung",{B:"verglasung"}],["allg","rahmen",{B:"rahmen"}],
+  ["allg","verschattung",{B:"verschattung"}],["allg","sonnenschutz",{B:"sonnenschutz"}],
+  ["allg","wärmebrücken",{B:"waermebruecken"}],["allg","schäden",{B:"schaeden"}],
+  ["solar","pv-anlage",{B:"pv"}],["solar","solarthermie",{B:"solarthermie"}],["solar","dach geeignet",{B:"pv_geeignet"}],["solar","lift",{B:"lift"}],
+  ["solar","grosse stromverbraucher",{B:"grossverbraucher"}],["solar","beleuchtung",{B:"beleuchtung"}],
+  ["gespraech","wünsche",{B:"wuensche"}],["gespraech","zeithorizont",{B:"zeithorizont"}],["gespraech","budget",{B:"budget"}],
+  ["gespraech","bereits geplante",{B:"massnahmen"}],["gespraech","etappierung",{B:"etappierung"}],["gespraech","interesse heizung",{B:"int_heizung"}],
+  ["gespraech","interesse pv",{B:"int_pv"}],["gespraech","interesse dämmung",{B:"int_daemmung"}],["gespraech","förder",{B:"foerderung"}]
+];
+// Technik: Spalte B = Bestand, D = Neu, F = Bemerkung
+const XL_TECH={heizung:[["energieträger","h_system"],["marke","h_marke"],["baujahr","h_baujahr"],["leistung","h_leistung"],["aufstellort","h_ort"],["wärmeabgabe","h_abgabe"],["vorlauf","h_vorlauf"],["speicher","h_speicher"],["dämmung","h_dleit"],["zustand","h_zustand"],["zusätzlich","h_zusatz"]],
+  warmwasser:[["erzeugung","w_erzeugung"],["zentral","w_zentral"],["speicher","w_speicher"],["baujahr","w_baujahr"],["warmhaltung","w_warmhaltung"],["dämmung","w_dleit"]],
+  lueftung:[["lüftungsart","l_art"],["dampfabzug","l_dampfabzug"],["klima","l_kuehlung"],["kühlung","l_kuehlung"]]};
+const XL_BEM={heizung:"h_bem",warmwasser:"w_bem",lueftung:"l_bem"};
+
+function excelAuswerten(zellen){
+  const neu={};const anhaengen=(k,t)=>{t=txtW(t);if(!t)return;neu[k]=neu[k]?neu[k]+" · "+t:t;};
+  let ab="objekt", notizen=[];
+  const zeilen=Object.keys(zellen).map(Number).sort((a,b)=>a-b);
+  for(const z of zeilen){
+    const r=zellen[z], a=txtW(r.A), al=a.toLowerCase();
+    // Abschnitte erkennen («3  Gebäudehülle», «Heizung» …)
+    if(/^\d+\s+/.test(a)){
+      ab=/unterlagen/i.test(a)?"unterlagen":/hülle/i.test(a)?"huelle":/technik/i.test(a)?"technik":/gespräch/i.test(a)?"gespraech":/foto/i.test(a)?"fotoliste":/notiz|skizze/i.test(a)?"notizen":"objekt";continue;}
+    if(ab==="notizen"){Object.values(r).forEach(x=>{const t=txtW(x);if(t)notizen.push(t);});continue;}
+    if(!a||/^beispiel/i.test(a))continue;
+    if(ab==="huelle"&&al==="allgemein"){ab="allg";continue;}
+    if(["huelle","allg"].includes(ab)&&al==="fenster"&&!r.B&&!r.D&&!r.E){continue;}       // Zwischentitel im Teil «Allgemein»
+    if(["technik","heizung","warmwasser","lueftung","solar"].includes(ab)){
+      if(al==="heizung"){ab="heizung";continue;} if(al==="warmwasser"){ab="warmwasser";continue;}
+      if(/^lüftung/.test(al)&&!r.B&&!r.D){ab="lueftung";continue;} if(/^solar/.test(al)&&!r.B&&!r.D){ab="solar";continue;}
+    }
+    // Spezialfälle Teil 1
+    if(ab==="objekt"&&/^datum/.test(al)){if(r.B!==undefined)neu.begehung_d=xlDatum(r.B);const t=r.E??r.C;if(t!==undefined)neu.begehung_t=xlZeit(t);continue;}
+    if(ab==="objekt"&&/kategorie/.test(al)){const k=katAusText(r.B);if(k.length)neu.kategorien=k;continue;}
+    if(ab==="objekt"&&/energiebezug|ebf/.test(al)){neu._ebf=txtW(r.B);continue;}
+    if(ab==="unterlagen"){const u=UNTERLAGEN.find(([,l])=>l.toLowerCase().slice(0,14)===al.slice(0,14));if(u){if(r.B&&!/status/i.test(r.B))neu[u[0]]=txtW(r.B);if(r.D)neu[u[0]+"_bem"]=txtW(r.D);}continue;}
+    if(XL_TECH[ab]){
+      const t=XL_TECH[ab].find(([p])=>al.startsWith(p));
+      if(t){
+        if(r.B!==undefined)neu[t[1]+"_b"]=t[1]==="h_zustand"?zustandKurz(r.B):txtW(r.B);
+        if(r.D!==undefined&&t[1]!=="h_zustand")neu[t[1]+"_n"]=txtW(r.D);
+        if(r.F)anhaengen(XL_BEM[ab],a+": "+txtW(r.F));
+      }
+      continue;
+    }
+    const regel=XL_REGELN.find(([s,p])=>s===ab&&al.startsWith(p));
+    if(!regel)continue;
+    for(const [sp,feld] of Object.entries(regel[2])){
+      if(r[sp]===undefined)continue;
+      if(feld.startsWith("+"))anhaengen(feld.slice(1),r[sp]);
+      else if(feld.endsWith("_zust"))neu[feld]=zustandKurz(r[sp]);
+      else if(feld.endsWith("_bem")&&neu[feld])anhaengen(feld,r[sp]);
+      else neu[feld]=txtW(r[sp]);
+    }
+  }
+  if(notizen.length)neu.notizen=notizen.join("\n");
+  if(neu.sonnenschutz)neu.sonnenschutz=String(neu.sonnenschutz).split(/[,;\/]| und /).map(x=>x.trim()).filter(Boolean);
+  return neu;
+}
+
+async function excelUebernehmen(datei){
+  let neu;
+  try{neu=excelAuswerten(await xlsxLesen(datei));}
+  catch(e){alert("Die Excel-Datei konnte nicht gelesen werden ("+e.message+").\nNur .xlsx / .xlsm werden unterstützt.");return;}
+  // EBF der ersten Kategorie zuweisen
+  const kats=neu.kategorien||ba.f.kategorien||[];
+  if(neu._ebf){if(kats.length)neu["ebf_"+kats[0]]=neu._ebf;else toast("EBF gefunden, aber keine Gebäudekategorie – bitte Kategorie wählen");}
+  delete neu._ebf;
+  const felder=Object.keys(neu).filter(k=>!leer(neu[k]));
+  if(!felder.length){alert("In dieser Datei habe ich keine passenden Angaben gefunden. Ist es die «Checkliste Bauaufnahme GEAK Plus»?");return;}
+  const gleich=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
+  const konflikt=felder.filter(k=>!leer(ba.f[k])&&!gleich(ba.f[k],neu[k]));
+  let ueberschreiben=true;
+  if(konflikt.length)ueberschreiben=confirm(`${felder.length} Angaben gefunden.\n\n${konflikt.length} davon sind hier schon ausgefüllt und weichen ab.\n\nOK = mit den Werten aus dem Excel überschreiben\nAbbrechen = nur leere Felder füllen`);
+  ba.vorImport=JSON.parse(JSON.stringify(ba.f));   // für «Rückgängig»
+  let n=0;
+  for(const k of felder){if(!ueberschreiben&&!leer(ba.f[k]))continue;if(!gleich(ba.f[k],neu[k])){ba.f[k]=neu[k];n++;}}
+  await speichernJetzt();zeichneAufnahme();
+  toast(n+" Angaben aus dem Excel übernommen");
+  banner(`<b>${n} Angaben aus «${esc(datei.name)}» übernommen.</b> Bitte kurz durchsehen. Fotos aus dem Excel werden nicht übernommen – die lädst du direkt hier hoch.`,[["Rückgängig machen",async()=>{ba.f=ba.vorImport;delete ba.vorImport;await speichernJetzt();zeichneAufnahme();banner(null);toast("Import rückgängig gemacht");}],["OK",()=>banner(null)]]);
+}
+
+/* =====================================================================
+   DOKUMENTATION – sauber aufbereiteter Bericht mit allen Infos & Fotos
+   (In Edge: «Drucken» → Drucker «Als PDF speichern»)
+   ===================================================================== */
+const leer=x=>x===undefined||x===null||x===""||(Array.isArray(x)&&!x.length);
+function wert(k,einheit){const x=ba.f[k];if(leer(x))return "";return esc(Array.isArray(x)?x.join(", "):x)+(einheit?" "+einheit:"");}
+function kvTabelle(zeilen){
+  const z=zeilen.filter(([,w])=>w!=="");
+  return z.length?`<table class="kvt"><tbody>${z.map(([l,w])=>`<tr><td>${l}</td><td>${w}</td></tr>`).join("")}</tbody></table>`:"";
+}
+function zMarke(x){return x?`<span class="z z-${esc(x)}">${esc(x)}</span>`:"–";}
+async function fotoGrid(key,drei){
+  const arr=ba.fotos[key]||[];if(!arr.length)return "";
+  const figs=[];
+  for(const p of arr){let u="";try{u=await bildUrl(p.datei);}catch(e){}if(u)figs.push(`<figure><img src="${u}" alt=""><figcaption>${esc(p.titel||p.label||"Foto")}</figcaption></figure>`);}
+  return `<div class="fotogrid ${drei?"drei":""}">${figs.join("")}</div>`;
+}
+async function zeichneBericht(){
+  const f=ba.f, J=new Date().getFullYear();
+  $("#app").innerHTML=`<div class="doc-bar"><span class="meta" id="docStatus">Dokumentation wird erstellt …</span></div>`;
+  const kats=Array.isArray(f.kategorien)?f.kategorien:[];
+  const ebf=k=>zahlW(f["ebf_"+k]);
+  const ebfT=kats.reduce((s,k)=>s+ebf(k),0);
+  const ZT={I:"intakt",LA:"leicht abgenutzt",A:"abgenutzt"};
+  const zb=z=>z?`<span class="zb zb-${esc(z)}">${esc(z)} · ${ZT[z]||esc(z)}</span>`:`<span class="zb zb-leer">nicht beurteilt</span>`;
+  const jahrTxt=j=>{const n=parseInt(j,10);return n>1800&&n<=J?`${n} <span class="alt">(${J-n} J.)</span>`:esc(j||"");};
+  const liste=x=>leer(x)?"":esc([].concat(x).join(", "));
+  const qt=k=>f[k+"_q"]?` <span class="qt ${qKl(f[k+"_q"]).replace("q-","qt-")}">${esc(f[k+"_q"])}</span>`:"";
+  const mitQ=(txt,k)=>txt?txt+qt(k):"";
+  const meta=(l,w)=>w?`<div><span>${l}</span><b>${w}</b></div>`:"";
+  const kap=(nr,t,neu=true)=>`${neu?'<div class="seite"></div>':'<div class="kapitel-abstand"></div>'}<h2><span class="nr">${nr}</span>${t}</h2>`;
+  // Fotos eines oder mehrerer Plätze
+  async function fotos(keys){
+    const out=[];
+    for(const k of [].concat(keys))for(const p of ba.fotos[k]||[]){let u="";try{u=await bildUrl(p.datei);}catch(e){}if(u)out.push({u,c:p.titel||p.label||""});}
+    return out;
+  }
+  const fig=p=>`<figure><img src="${p.u}" alt="">${p.c?`<figcaption>${esc(p.c)}</figcaption>`:""}</figure>`;
+  // Steckbrief: Daten links, 2 Fotos rechts, weitere Fotos darunter
+  async function steckbrief(titel,zust,zeilen,fotoKeys,notiz,zusatz){
+    const z=zeilen.filter(r=>(r[1]!==""&&r[1]!=null)||(r.length>2&&r[2]));
+    const ph=await fotos(fotoKeys);
+    if(!z.length&&!ph.length&&!notiz)return "";
+    const mitNeu=z.some(r=>r.length>2&&r[2]);
+    const daten=z.length?(mitNeu
+      ?`<table class="sbt"><thead><tr><th></th><th>Bestand</th><th>Geplant</th></tr></thead><tbody>${z.map(([l,b,n])=>`<tr><td>${l}</td><td>${b||"–"}</td><td class="neu">${n||"–"}</td></tr>`).join("")}</tbody></table>`
+      :`<table class="sbt"><tbody>${z.map(([l,b])=>`<tr><td>${l}</td><td>${b}</td></tr>`).join("")}</tbody></table>`):"";
+    const rechts=ph, rest=[];
+    return `<div class="sb">
+      <div class="sb-kopf"><h3>${titel}</h3>${zusatz||""}${zust!==undefined?zb(zust):""}</div>
+      <div class="sb-body ${rechts.length?"":"ohne-foto"}"><div class="sb-daten">${daten}${notiz?`<div class="notiz">${notiz}</div>`:""}</div>
+        ${rechts.length?`<div class="sb-fotos n${Math.min(rechts.length,2)}">${rechts.map(fig).join("")}</div>`:""}</div>
+      ${rest.length?`<div class="fotogrid">${rest.map(fig).join("")}</div>`:""}</div>`;
+  }
+
+  /* ---------- Bauteile & Technik einmal sammeln ---------- */
+  const bauteile=[];
+  for(const [k,t,zus] of BAUTEILE){
+    for(const [i,id] of (BT_MEHRFACH[k]?gruppenIds(k):["1"]).entries()){
+      const bez=f[fk(k+"_bez",id)];
+      bauteile.push({k,id,titel:t+(BT_MEHRFACH[k]&&gruppenIds(k).length>1?" "+(i+1):"")+(bez?" – "+bez:""),kurz:(bez||t),
+        typ:zus?f[zus[0]]||"":"",konstr:f[fk(k+"_konstr",id)]||"",daemm:f[fk(k+"_daemm",id)]||"",jahr:f[fk(k+"_jahr",id)]||"",
+        qk:fk(k+"_konstr",id),qd:fk(k+"_daemm",id),qj:fk(k+"_jahr",id),
+        zust:f[fk(k+"_zust",id)]||"",bem:f[fk(k+"_bem",id)]||"",foto:fk(k,id)});
+    }
+  }
+  const fenster=fensterIds().map((id,i,A)=>({id,titel:"Fenster"+(A.length>1?" "+(i+1):"")+(f[fk("fenster_bez",id)]?" – "+f[fk("fenster_bez",id)]:""),
+    jahr:f[fk("fenster_jahr",id)]||"",qj:fk("fenster_jahr",id),verg:f[fk("verglasung",id)]||"",rahmen:f[fk("rahmen",id)]||"",zust:f[fk("fenster_zust",id)]||"",bem:f[fk("fenster_bem",id)]||"",foto:fFoto(id)}));
+  const reihenfolge={dach:1,estrich:2,fassade:3,kellerdecke:5,erdreich:6};
+  const huelle=bauteile.map(b=>({...b,o:reihenfolge[b.k]||9})).concat(fenster.map(x=>({...x,k:"fenster",o:4,typ:"",konstr:[x.verg,x.rahmen].filter(Boolean).join(", "),daemm:""}))).sort((a,b)=>a.o-b.o);
+
+  /* ---------- Deckblatt ---------- */
+  const ans=ba.fotos.ansichten||[];
+  const hero=ans.find(p=>p.label==="Süd")||ans[0];
+  let heroUrl="";if(hero){try{heroUrl=await bildUrl(hero.datei);}catch(e){}}
+  const katTxt=kats.map(k=>k+" "+((KATEGORIEN.find(x=>x[0]===k)||[,""])[1])).join(", ");
+  let h=`<div class="dk">
+    <div class="dk-kopf"><img src="js/logo.png" alt="Gattlen"><div class="dk-firma">${esc(ICH.firma||"")}<br>${esc([ICH.strasse,ICH.plzOrt].filter(Boolean).join(", "))}</div></div>
+    <div class="dk-titel"><div class="dk-over">GEAK Plus · Gebäudeaufnahme vor Ort</div>
+      <h1>Bauaufnahme<br><span>Dokumentation der Begehung</span></h1>
+      <div class="dk-obj">${esc(f.objekt||"Objekt")}</div><div class="dk-adr">${esc([f.strasse,f.plzort].filter(Boolean).join(", "))}</div></div>
+    <div class="dk-hero">${heroUrl?`<img src="${heroUrl}" alt="">`:`<div class="dk-hero-leer">${esc(f.objekt||"")}</div>`}</div>
+    <div class="dk-fuss">
+      <div><small>Begehung</small><b>${f.begehung_d?datum(f.begehung_d):"–"}</b><span>${f.begehung_t?esc(f.begehung_t)+" Uhr":""}</span></div>
+      <div><small>Eigentümer/in</small><b>${esc(f.eigentuemer||"–")}</b><span>${esc(f.kontakt||"")}</span></div>
+      <div><small>Gebäude</small><b>${esc(katTxt||"–")}</b><span>${[f.baujahr?"Baujahr "+esc(f.baujahr):"",f.egid?"EGID "+esc(f.egid):""].filter(Boolean).join(" · ")}</span></div>
+      <div><small>Erstellt von</small><b>${esc(anzeigeName()||"–")}</b><span>${esc(ICH.funktion||"")}</span></div></div></div>`;
+
+  /* ---------- 01 Auf einen Blick ---------- */
+  let nr=0;
+  h+=kap(++nr,"Auf einen Blick");
+  const fakten=[[f.baujahr,f.sanierung?"Baujahr (San. "+esc(f.sanierung)+")":"Baujahr"],[ebfT?ebfT.toLocaleString("de-CH")+" m²":"","EBF total"],[f.geschosse,"Beheizte Geschosse"],[f.einheiten,"Nutzeinheiten"]].filter(([w])=>w);
+  if(fakten.length)h+=`<div class="fakten">${fakten.map(([w,l])=>`<div class="fakt"><b>${esc(w)}</b><span>${l}</span></div>`).join("")}</div>`;
+  if(kats.length)h+=`<div class="katzeile">${kats.map(k=>`<span class="katchip">${katSvg(k,18)}<b>${k}</b> ${esc((KATEGORIEN.find(x=>x[0]===k)||[,""])[1])}${ebf(k)?` · ${ebf(k).toLocaleString("de-CH")} m²`:""}</span>`).join("")}${f.bauweise?`<span class="katchip leicht">Bauweise ${esc(f.bauweise)}</span>`:""}</div>`;
+  const ulOffen=UNTERLAGEN.filter(([k])=>f[k]==="fehlt"||f[k]==="nachfordern");
+  const nFotos=Object.values(ba.fotos).reduce((n,x)=>n+x.length,0);
+  const nUl=UNTERLAGEN.filter(([k])=>f[k]==="vorhanden").length;
+  h+=`<div class="blick-fuss">${nFotos?`<span><b>${nFotos}</b> Fotos</span>`:""}${ba.plaene.length?`<span><b>${ba.plaene.length}</b> Pläne</span>`:""}${nUl?`<span><b>${nUl}</b> Unterlagen vorhanden</span>`:""}${ulOffen.length?`<span class="offen"><b>${ulOffen.length}</b> Unterlagen offen</span>`:""}</div>`;
+  {
+    const alter=j=>{const n=parseInt(j,10);return n>1800&&n<=J?J-n:"";};
+    const zeilen=[];
+    for(const b of huelle){ if(b.k==="estrich"&&/kein/i.test(b.typ)&&!b.konstr&&!b.zust)continue; if(b.k==="kellerdecke"&&/kein/i.test(b.typ)&&!b.konstr&&!b.zust)continue;
+      if(b.jahr||b.zust)zeilen.push(["Gebäudehülle",b.titel,b.jahr,b.zust]); }
+    if(f.h_system_b||f.h_baujahr_b||f.h_zustand_b)zeilen.push(["Gebäudetechnik","Heizung"+(f.h_system_b?" – "+f.h_system_b:""),f.h_baujahr_b,f.h_zustand_b]);
+    if(f.w_erzeugung_b||f.w_baujahr_b)zeilen.push(["Gebäudetechnik","Warmwasser"+(f.w_erzeugung_b?" – "+f.w_erzeugung_b:""),f.w_baujahr_b,""]);
+    if(f.kueche_jahr)zeilen.push(["Gebäudetechnik","Küche / Geräte",f.kueche_jahr,""]);
+    if(zeilen.length)h+=`<h3>Zustand der Bauteile und Anlagen</h3><table class="zu-tab"><thead><tr><th>Bereich</th><th>Bauteil / Anlage</th><th class="r">Baujahr</th><th class="r">Alter</th><th>Zustand</th></tr></thead><tbody>
+      ${zeilen.map(([ber,t,j,z],i)=>`<tr class="${i&&ber!==zeilen[i-1][0]?"neu-ber":""}"><td class="mut">${i&&ber===zeilen[i-1][0]?"":ber}</td><td><b>${esc(t)}</b></td><td class="r">${esc(j||"–")}</td><td class="r">${alter(j)!==""?alter(j)+" J.":"–"}</td><td>${zb(z)}</td></tr>`).join("")}</tbody></table>`;
+  }
+  const zus=(f.zusammenfassung||"").trim()||zusammenfassungVorschlag();
+  h+=`<h3>Zusammenfassung</h3><div class="zusammen">${zusammenHtml(zus)}</div>`;
+
+
+  /* ---------- 02 Gebäude & Unterlagen ---------- */
+  const hatInhalt=x=>/<img|<td|class="notiz"/.test(x);
+  let c2=`<div class="zw"><div>${kvTabelle([["Baujahr",mitQ(jahrTxt(f.baujahr),"baujahr")],["Letzte grössere Sanierung",mitQ(wert("sanierung"),"sanierung")],["Beheizte Geschosse",wert("geschosse")],["Nutzeinheiten",wert("einheiten")],["Bauweise",wert("bauweise")],["Denkmal- / Ortsbildschutz",wert("denkmal")],["Kontakt",wert("kontakt")]])}</div>
+    <div>${kats.length?`<table><thead><tr><th>Gebäudekategorie</th><th style="text-align:right">EBF</th></tr></thead><tbody>
+      ${kats.map(k=>`<tr><td>${k} · ${esc((KATEGORIEN.find(x=>x[0]===k)||[,""])[1])}</td><td style="text-align:right">${ebf(k)?ebf(k).toLocaleString("de-CH")+" m²":"–"}</td></tr>`).join("")}
+      <tr class="sum"><td>Total${qt("ebf")}</td><td style="text-align:right">${ebfT?ebfT.toLocaleString("de-CH")+" m²":"–"}</td></tr></tbody></table>`:""}
+      ${UNTERLAGEN.some(([k])=>f[k])?`<table class="ul-doc"><thead><tr><th>Unterlage</th><th>Status</th></tr></thead><tbody>${UNTERLAGEN.filter(([k])=>f[k]).map(([k,l])=>`<tr><td>${l}${f[k+"_bem"]?`<div class="hinweis">${esc(f[k+"_bem"])}</div>`:""}</td><td>${zMarke(f[k])}</td></tr>`).join("")}</tbody></table>`:""}
+    </div></div>`;
+  const ansF=await fotos("ansichten");
+  if(ansF.length)c2+=`<div class="ansichten"><h3>Gebäudeansichten</h3><div class="fotogrid ${ansF.length<=4?"vier":"klein"}">${ansF.map(fig).join("")}</div></div>`;
+
+  if(hatInhalt(c2))h+=kap(++nr,"Gebäude &amp; Unterlagen")+c2;
+
+  /* ---------- 03 Gebäudehülle ---------- */
+  let c3="";
+  for(const b of huelle){
+    if((b.k==="estrich"||b.k==="kellerdecke")&&/kein/i.test(b.typ)&&!b.konstr&&!b.zust&&!b.bem&&!(ba.fotos[b.foto]||[]).length)continue;
+    if(b.k==="fenster"){
+      c3+=await steckbrief(esc(b.titel),b.zust,[["Baujahr",mitQ(jahrTxt(b.jahr),b.qj)],["Verglasung",esc(b.verg)],["Rahmen",esc(b.rahmen)]],b.foto,b.bem?esc(b.bem):"");
+    }else{
+      c3+=await steckbrief(esc(b.titel),b.zust,[[b.k==="dach"?"Dachtyp":b.k==="estrich"?"Estrich":b.k==="kellerdecke"?"Keller":"Typ",esc(b.typ)],["Konstruktion",mitQ(esc(b.konstr),b.qk)],["Dämmung",b.daemm?esc(dmTxt(b.daemm))+qt(b.qd):""],["Baujahr / Sanierung",mitQ(jahrTxt(b.jahr),b.qj)]],b.foto,b.bem?esc(b.bem):"");
+    }
+  }
+  const fz=[["Sonnenschutz",liste(f.sonnenschutz)],["Verschattung",wert("verschattung")]].filter(r=>r[1]);
+  if(fz.length)c3+=`<div class="sb klein">${kvTabelle(fz)}</div>`;
+  c3+=await steckbrief("Auffälligkeiten",undefined,[["Wärmebrücken",wert("waermebruecken")],["Schäden / Feuchte / Schimmel",wert("schaeden")]],"auffaellig","");
+
+  if(hatInhalt(c3))h+=kap(++nr,"Gebäudehülle")+c3;
+
+  /* ---------- 04 Gebäudetechnik ---------- */
+  const tech=[
+    await steckbrief("Heizung",f.h_zustand_b||undefined,techZeilen(TECH.heizung).filter(r=>r[0]!=="Zustand").map(([l,b,n])=>[l,b,n]),"heizung",wert("h_bem")),
+    await steckbrief("Warmwasser",undefined,techZeilen(TECH.warmwasser),"warmwasser",wert("w_bem")),
+    await steckbrief("Wärmeabgabe",undefined,techZeilen(TECH.abgabe),"abgabe",wert("abgabe_bem")),
+    await steckbrief("Bad / WC &amp; Lüftung",undefined,techZeilen(TECH.lueftung),"lueftung",wert("l_bem")),
+    await steckbrief("Küche",undefined,[["Kochfeld",wert("kochfeld")],["Dampfabzug",wert("l_dampfabzug_b")],["Baujahr Küche / Geräte",jahrTxt(f.kueche_jahr)]],"kueche",wert("kueche_bem")),
+    kats.includes("VI")||f.gastro_geraete?await steckbrief("Gastroküche",undefined,[["Geräte",liste(f.gastro_geraete)],["Kochen mit",wert("gastro_energie")],["Küchenabzug",wert("gastro_abzug")],["Abwärme Kälte genutzt",wert("gastro_kaelte")],["Sitzplätze",wert("gastro_sitzplaetze")],["Betriebszeiten",wert("gastro_betrieb")]],"gastro",wert("gastro_bem")):"",
+    await steckbrief("Waschraum",undefined,[["Geräte",liste(f.waschraum_geraete)],["Waschraum",wert("waschraum_beheizt")]],"waschraum",wert("waschraum_bem")),
+    await steckbrief("Elektro &amp; Beleuchtung",undefined,[["Lift",wert("lift")],["Beleuchtung",wert("beleuchtung")],["Grosse Stromverbraucher",wert("grossverbraucher")]],"elektro",wert("beleuchtung_bem")),
+    await steckbrief("Solar",undefined,[["PV-Anlage vorhanden",wert("pv")],["Dach geeignet für PV",wert("pv_geeignet")],["Grund",wert("pv_grund")],["Solarthermie",wert("solarthermie")]],"solar",""),
+    f.solar?`<div class="sb"><div class="sb-kopf"><h3>Solarpotenzial Dach (sonnendach.ch)</h3></div><div class="sb-body solar-doc"><div>${solarBild(await bildUrl(f.solar.bild).catch(()=>""))}<div class="solar-leg">${[5,4,3,2,1].filter(k=>f.solar.flaechen.some(q=>q.klasse===k)).map(k=>`<span><i style="background:${SOLAR_KL[k][1]}"></i>${SOLAR_KL[k][0]}</span>`).join("")}</div></div><div>${solarTabelle()}</div></div></div>`:""
+  ].filter(Boolean);
+  if(tech.length){h+=kap(++nr,"Gebäudetechnik");h+=tech.join("");}
+
+  /* ---------- 05 Besonderheiten ---------- */
+  const sonst=[];
+  for(const id of gruppenIds("sonst")){
+    const t=f[fk("sonst_titel",id)],b=f[fk("sonst_bem",id)];
+    const x=await steckbrief(esc(t||"Besonderheit"),undefined,[],fk("sonst",id),b?esc(b):"");
+    if(x)sonst.push(x);
+  }
+  if(sonst.length){h+=kap(++nr,"Besonderheiten / Sonstiges",!tech.length);h+=sonst.join("");}
+
+  /* ---------- 06 Gespräch & Notizen ---------- */
+  const gs=kvTabelle([["Zeithorizont",wert("zeithorizont")],["Budget / Finanzierung",wert("budget")],["Etappierung gewünscht",wert("etappierung")],["Interesse Heizungsersatz",wert("int_heizung")],["Interesse PV",wert("int_pv")],["Interesse Dämmung / Fenster",wert("int_daemmung")],["Förderbeiträge abklären",wert("foerderung")]]);
+  const sk=await fotos("notizen");
+  if(gs||f.wuensche||f.massnahmen||f.notizen||sk.length){
+    h+=kap(++nr,"Gespräch &amp; Notizen",false);
+    const links=f.wuensche||f.massnahmen;
+    h+=`<div class="${links?"zw":""}"><div>${f.wuensche?`<h3>Wünsche / Ziele</h3><div class="notiz">${esc(f.wuensche)}</div>`:""}${f.massnahmen?`<h3>Bereits geplante Massnahmen</h3><div class="notiz">${esc(f.massnahmen)}</div>`:""}</div><div>${gs?`<h3>Eckpunkte</h3>${gs}`:""}</div></div>`;
+    if(f.notizen)h+=`<h3>Notizen</h3><div class="notiz">${esc(f.notizen)}</div>`;
+    if(sk.length)h+=`<div class="fotogrid">${sk.map(fig).join("")}</div>`;
+  }
+  h+=`<div class="abschluss"><div><small>Aufgenommen</small><b>${f.begehung_d?datum(f.begehung_d):"–"}</b></div><div><small>Dokumentation erstellt</small><b>${datum(heute())}</b></div><div><small>Energieberater</small><b>${esc(anzeigeName()||"")}</b><span>${esc(ICH.firma||"")}</span></div></div>`;
+  // Pläne als Anhang (PDF-Seiten werden als Bild eingefügt)
+  const plaeneDoku=ba.plaene.filter(p=>p.inDoku!==false);
+  if(plaeneDoku.length){
+    const kopf=`<h2><span class="nr">${++nr}</span>Pläne</h2>`;
+    let erst=true;
+    for(const p of plaeneDoku){
+      try{h+=await planSeiten(p,erst?kopf:"");erst=false;}catch(e){h+=`<p class="hinweis">${esc(p.name)} konnte nicht dargestellt werden.</p>`;}
+    }
+  }
+
+  document.body.classList.add("bericht");
+  {let st=$("#dokPage");if(!st){st=document.createElement("style");st.id="dokPage";document.head.appendChild(st);}
+   const q=x=>String(x||"").replace(/\\/g,"").replace(/"/g,"'");
+   const box=`font-family:"Segoe UI",Arial,sans-serif;font-size:7.5pt;color:#8a9099;margin:0`;
+   const kf=`@top-left{content:"Bauaufnahme · ${q(f.objekt)}";${box};vertical-align:bottom;padding-bottom:3mm}@top-right{content:"${q(ICH.firma)}";${box};vertical-align:bottom;padding-bottom:3mm}@bottom-left{content:"${q(anzeigeName())}${f.begehung_d?" · Begehung "+q(datum(f.begehung_d)):""}";${box}}@bottom-right{content:"Seite " counter(page) " / " counter(pages);${box}}`;
+   st.textContent=`@page{size:A4;margin:20mm 17mm 17mm;${kf}}@page planquer{size:A4 landscape;margin:16mm 17mm 15mm;${kf}}@page dk{margin:0;@top-left{content:none}@top-right{content:none}@bottom-left{content:none}@bottom-right{content:none}}`;}
+  $("#app").innerHTML=`<div class="doc-bar noprint">
+      <a class="btn" href="#p=${encodeURIComponent(ba.id)}">← Zurück zur Bauaufnahme</a>
+      <div class="grow"></div>
+      <span class="meta" id="docStatus">Drucken → Drucker «Als PDF speichern» wählen</span>
+      <button class="btn primary" type="button" onclick="window.print()">Drucken / als PDF speichern</button></div>
+    <article class="doc">${h}</article>`;
+  await seitenAnpassen();
+}
+// A4-Seitenkontrolle: kein Kapitel darf mit einem kleinen Rest auf einer neuen Seite enden
+async function seitenAnpassen(){
+  const art=document.querySelector("#app .doc");if(!art||!window.Seiten)return;
+  await Seiten.bilderBereit(art);
+  const erg=Seiten.pruefen(art,{hoeheMm:260,
+    neueSeite:el=>el.classList.contains("seite"),
+    nurMarke:el=>el.classList.contains("seite"),
+    eigeneSeite:el=>el.classList.contains("dk")||el.classList.contains("planblatt"),
+    teilbar:el=>{
+      if(el.tagName==="TABLE"&&el.tBodies.length){const r=[...el.tBodies].flatMap(b=>[...b.rows]);r.kopf=el.tHead?el.tHead.getBoundingClientRect().height:0;return r;}
+      if(el.classList.contains("zusammen"))return [...el.children];
+      return null;}});
+  window._seitenBericht=erg;
+}
+
+const PLAN_MAX_SEITEN=12;
+async function planSeiten(p,kopf){
+  const datei=await Speicher.lesenDatei(pfadBA()+"/"+p.datei);
+  const titel=(t,quer)=>{const x=`<div class="planblatt${quer?" quer":""}">${kopf||""}<div class="plantitel">${esc(p.name)}${t?" · "+t:""}</div>`;kopf="";return x;};
+  if(/\.(jpe?g|png|gif|webp)$/i.test(p.name)){const bm=await createImageBitmap(datei);return titel("",bm.width>bm.height)+`<img src="${URL.createObjectURL(datei)}" alt=""></div>`;}
+  if(!/\.pdf$/i.test(p.name))return `<p class="hinweis">${esc(p.name)}: dieses Format kann nicht abgebildet werden.</p>`;
+  const st=$("#docStatus");
+  const doc=await pdfjsLib.getDocument({data:new Uint8Array(await datei.arrayBuffer()),isEvalSupported:false}).promise;
+  const n=Math.min(doc.numPages,PLAN_MAX_SEITEN);let out="";
+  for(let i=1;i<=n;i++){
+    if(st)st.textContent=`Plan «${p.name}» Seite ${i} / ${n} wird vorbereitet …`;
+    const page=await doc.getPage(i);const v1=page.getViewport({scale:1});
+    const sc=Math.min(3,2200/Math.max(v1.width,v1.height));const vp=page.getViewport({scale:sc});
+    const c=document.createElement("canvas");c.width=Math.round(vp.width);c.height=Math.round(vp.height);
+    const g=c.getContext("2d");g.fillStyle="#fff";g.fillRect(0,0,c.width,c.height);
+    await page.render({canvasContext:g,viewport:vp}).promise;
+    out+=titel(doc.numPages>1?"Seite "+i+" von "+doc.numPages:"",vp.width>vp.height)+`<img src="${c.toDataURL("image/jpeg",.82)}" alt=""></div>`;
+  }
+  if(doc.numPages>n)out+=`<p class="hinweis">Weitere ${doc.numPages-n} Seiten siehe Originalplan.</p>`;
+  doc.destroy();if(st)st.textContent="";
+  return out;
+}
+// Abschnitte: erste Zeile ohne Satzzeichen = Titel
+function zusammenHtml(txt){
+  return txt.split(/\n\s*\n/).map(p=>{
+    const z=p.trim().split("\n");
+    if(z.length>1&&z[0].length<45&&!/[.!?:]$/.test(z[0].trim()))return `<div class="za"><h4>${esc(z[0].trim())}</h4><p>${esc(z.slice(1).join(" "))}</p></div>`;
+    return `<div class="za"><p>${esc(p.trim()).replace(/\n/g,"<br>")}</p></div>`;
+  }).join("");
+}
+function techZeilen(liste){
+  return liste.map(([l,k,art,eh,nurB])=>{
+    const b=k==="h_zustand"?(ba.f.h_zustand_b?zMarke(ba.f.h_zustand_b):""):wert(k+"_b",eh);
+    return [l,b,nurB?"":wert(k+"_n",eh)];
+  });
+}
+/* ---------- Fotos ---------- */
+async function bildUrl(pfad){
+  if(bildCache.has(pfad))return bildCache.get(pfad);
+  const f=await Speicher.lesenDatei(pfadBA()+"/"+pfad);
+  const u=URL.createObjectURL(f);bildCache.set(pfad,u);return u;
+}
+async function bildBelegen(){
+  for(const img of document.querySelectorAll("img[data-src]")){
+    if(img.src)continue;
+    try{img.src=await bildUrl(img.dataset.src);}catch(e){img.alt="fehlt";}
+  }
+}
+let fotoZiel=null;
+async function fotosHinzufuegen(key,label,dateien){
+  const bilder=[...dateien].filter(d=>d.type.startsWith("image/"));
+  if(!bilder.length)return;
+  ba.fotos[key]=ba.fotos[key]||[];
+  speicherStatus("warn","Fotos werden gespeichert …");
+  // Reihenfolge: gewählter Platz, dann weitere freie feste Plätze, dann «weitere»
+  const el=document.querySelector(`[data-fotoblock="${key}"]`);
+  const feste=el?el.dataset.labels.split("|"):[];
+  const frei=feste.filter(l=>l!==label&&!ba.fotos[key].some(p=>p.label===l));
+  const ziele=(label?[label]:[]).concat(frei);
+  for(let i=0;i<bilder.length;i++){
+    const d=bilder[i];
+    const lab=label?(ziele[i]||""):"";
+    const blob=await Speicher.fotoVerkleinern(d);
+    const n=new Date();
+    const name=slug(key)+"_"+slug(lab||"weitere")+"_"+iso(n).replace(/-/g,"")+"-"+pad(n.getHours())+pad(n.getMinutes())+pad(n.getSeconds())+"-"+Math.random().toString(36).slice(2,5)+".jpg";
+    await Speicher.schreibenDatei(pfadBA()+"/Fotos/"+name,blob);
+    ba.fotos[key].push({datei:"Fotos/"+name,label:lab,name:d.name,zeit:n.toISOString()});
+  }
+  await speichernJetzt();fotoBlockNeu(key);
+  toast(bilder.length===1?"Foto gespeichert":bilder.length+" Fotos gespeichert");
+}
+async function fotoLoeschen(key,datei){
+  if(!confirm("Dieses Foto wirklich löschen?"))return;
+  try{await Speicher.loeschen(pfadBA()+"/"+datei);}catch(e){}
+  ba.fotos[key]=(ba.fotos[key]||[]).filter(p=>p.datei!==datei);
+  await speichernJetzt();fotoBlockNeu(key);toast("Foto gelöscht");
+}
+function fortschritt(){
+  const el=$("#fortschritt");if(!el)return;
+  const total=Object.values(ba.fotos).reduce((n,a)=>n+a.length,0);
+  el.textContent=total;
+}
+
+/* ---------- Pläne ---------- */
+const groesse=b=>b>1048576?(b/1048576).toFixed(1)+" MB":Math.max(1,Math.round(b/1024))+" KB";
+function planListe(){
+  if(!ba.plaene.length)return `<div class="hint" style="padding:2px 0 8px">Noch keine Pläne hinterlegt.</div>`;
+  return ba.plaene.map((p,i)=>{const ext=(p.name.split(".").pop()||"").toUpperCase().slice(0,4);
+    return `<div class="plan" style="margin-bottom:6px"><span class="ic">${esc(ext)}</span><span class="nm" data-open="${i}" title="Öffnen">${esc(p.name)}</span><span class="sz">${groesse(p.groesse||0)} · ${datum((p.zeit||"").slice(0,10))}</span><label class="indoku" title="Plan in der Dokumentation anzeigen"><input type="checkbox" data-pdoku="${i}" ${p.inDoku===false?"":"checked"}> in Doku</label><button type="button" class="btn danger small noprint" data-pdel="${i}">Löschen</button></div>`;}).join("");
+}
+async function plaeneHinzufuegen(dateien){
+  const liste=[...dateien];if(!liste.length)return;
+  speicherStatus("warn","Pläne werden gespeichert …");
+  for(const d of liste){
+    let name=d.name.replace(/[\\/:*?"<>|]/g,"_"),n=1;
+    while(ba.plaene.some(p=>p.name===name)){const i=d.name.lastIndexOf(".");name=(i>0?d.name.slice(0,i):d.name)+" ("+(++n)+")"+(i>0?d.name.slice(i):"");}
+    await Speicher.schreibenDatei(pfadBA()+"/Plaene/"+name,d);
+    ba.plaene.push({datei:"Plaene/"+name,name,groesse:d.size,zeit:new Date().toISOString()});
+  }
+  if(!ba.f.u_plaene||ba.f.u_plaene==="nachfordern"||ba.f.u_plaene==="fehlt")ba.f.u_plaene="vorhanden";
+  await speichernJetzt();zeichneAufnahme();
+  toast(liste.length===1?"Plan gespeichert":liste.length+" Pläne gespeichert");
+}
+async function planOeffnen(i){
+  const w=window.open("","_blank");
+  try{const f=await Speicher.lesenDatei(pfadBA()+"/"+ba.plaene[i].datei);const u=URL.createObjectURL(f);if(w)w.location=u;else location.href=u;}
+  catch(e){if(w)w.close();alert("Datei nicht gefunden.");}
+}
+async function planLoeschen(i){
+  if(!confirm("Plan «"+ba.plaene[i].name+"» löschen?"))return;
+  try{await Speicher.loeschen(pfadBA()+"/"+ba.plaene[i].datei);}catch(e){}
+  ba.plaene.splice(i,1);await speichernJetzt();$("#planListe").innerHTML=planListe();fortschritt();toast("Plan gelöscht");
+}
+
+/* =====================================================================
+   Austausch PC ↔ Tablet (ZIP-Paket)
+   PC: «Fürs Tablet» → Fuers-Tablet_….zip  → Tablet: «Paket vom PC einlesen»
+   Tablet: «Für PC exportieren» → Vom-Tablet_….zip → PC: «Vom Tablet einlesen»
+   Inhalt: paket.json, bauaufnahme.json, Fotos/, Plaene/
+   ===================================================================== */
+const PAKET_TYP="gattlen-bauaufnahme";
+const zeitTxt=s=>{if(!s)return"–";const d=new Date(s);return isNaN(d)?String(s):datum(iso(d))+" "+pad(d.getHours())+":"+pad(d.getMinutes());};
+// Tablet: wurde seit dem letzten Export noch etwas geändert?
+const nichtExportiert=d=>!d.tabletExport||(Date.parse(d.geaendert||0)-Date.parse(d.tabletExport))>15000;
+function tabletHinweis(karten){
+  const offen=karten.filter(k=>k.offen).length;
+  return `<div class="tablet-info">
+    <b>Tablet-Modus</b> – die Aufnahmen sind nur auf diesem Tablet gespeichert.
+    Nach jeder Begehung <b>«⇧ Für PC exportieren»</b> und die ZIP-Datei (Ordner «Downloads») am PC mit «Vom Tablet einlesen» übernehmen.
+    ${Speicher.dauerhaft?"":`<br><span class="warn-t">Chrome hat den dauerhaften Speicher nicht bestätigt. Tipp: im Chrome-Menü «Zum Startbildschirm hinzufügen» und die Seite von dort öffnen.</span>`}
+    ${offen?`<br><span class="warn-t">${offen===1?"1 Bauaufnahme ist":offen+" Bauaufnahmen sind"} noch nicht an den PC übertragen.</span>`:""}
+  </div>`;
+}
+async function zipSpeichern(zip,name){
+  const blob=await zip.generateAsync({type:"blob",compression:"STORE",mimeType:"application/zip"});
+  const a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download=name;
+  document.body.appendChild(a);a.click();
+  setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove();},60000);
+  return blob.size;
+}
+async function paketExport(){
+  if(!ba)return;
+  if(dirty){clearTimeout(saveTimer);await speichernJetzt();}
+  speicherStatus("warn","Paket wird erstellt …");
+  try{
+    const zip=new JSZip();
+    const proj=ba.projektId?await projektLesen(ba.projektId):null;
+    const meta={typ:PAKET_TYP,version:1,von:Speicher.tablet?"tablet":"pc",erstellt:new Date().toISOString(),
+      id:ba.id,ordner:baOrdner,objekt:ba.f.objekt||"",projekt:proj,
+      benutzer:Speicher.tablet?null:Object.fromEntries(BENUTZER_FELDER.map(k=>[k,ICH[k]||""]))};
+    let n=0;
+    for(const sub of ["Fotos","Plaene"])
+      for(const e of await Speicher.liste(pfadBA()+"/"+sub))
+        if(e.art==="file"){zip.file(sub+"/"+e.name,await Speicher.lesenDatei(pfadBA()+"/"+sub+"/"+e.name));n++;}
+    if(Speicher.tablet){ba.tabletExport=new Date().toISOString();await speichernJetzt();}
+    zip.file("paket.json",JSON.stringify(meta,null,2));
+    zip.file("bauaufnahme.json",JSON.stringify(ba,null,2));
+    const name=(Speicher.tablet?"Vom-Tablet_":"Fuers-Tablet_")+slug(ba.f.objekt)+"_"+heute()+"_"+uhrzeit().replace(":","-")+".zip";
+    const gr=await zipSpeichern(zip,name);
+    speicherStatus("ok","Gespeichert "+uhrzeit()+" · "+Speicher.name);
+    toast(`${name} gespeichert (${n} Dateien, ${(gr/1048576).toLocaleString("de-CH",{maximumFractionDigits:1})} MB) – Ordner «Downloads»`);
+  }catch(e){speicherStatus("err","Export fehlgeschlagen");alert("Export fehlgeschlagen: "+e.message);}
+}
+async function paketEinlesen(datei){
+  let zip,meta,neu;
+  try{
+    zip=await JSZip.loadAsync(datei);
+    const mf=zip.file("paket.json"),bf=zip.file("bauaufnahme.json");
+    if(!mf||!bf)throw new Error("kein Paket");
+    meta=JSON.parse(await mf.async("string"));neu=JSON.parse(await bf.async("string"));
+    if(meta.typ!==PAKET_TYP||!neu||!neu.id)throw new Error("kein Paket");
+  }catch(e){alert("Diese Datei ist kein Bauaufnahme-Paket.\nGesucht ist die ZIP-Datei «"+(Speicher.tablet?"Fuers-Tablet_…":"Vom-Tablet_…")+".zip».");return;}
+  if(dirty){clearTimeout(saveTimer);await speichernJetzt();}
+  const objekt=(neu.f&&neu.f.objekt)||meta.objekt||"Bauaufnahme";
+  let ord=await ordnerFuer(neu.id);
+  if(ord){
+    const alt=(await Speicher.lesenJSON("Bauaufnahmen/"+ord+"/bauaufnahme.json")).daten;
+    if(alt){
+      const neuer=Date.parse(alt.geaendert||0)>Date.parse(neu.geaendert||0);
+      const frage=`«${objekt}» ist hier schon vorhanden.\n\nHier zuletzt geändert:  ${zeitTxt(alt.geaendert)}\nIm Paket zuletzt geändert:  ${zeitTxt(neu.geaendert)}\n\n`+
+        (neuer?"ACHTUNG: Die Version hier ist NEUER als die im Paket!\n\n":"")+
+        "Mit dem Paket ersetzen? Die bisherige Version wird im Unterordner «Sicherungen» aufbewahrt.";
+      if(!confirm(frage))return;
+      const st=heute().replace(/-/g,"")+"_"+uhrzeit().replace(":","");
+      await Speicher.schreibenJSON("Bauaufnahmen/"+ord+"/Sicherungen/bauaufnahme_"+st+".json",alt);
+    }
+  }else ord=(meta.ordner&&String(meta.ordner).endsWith("__"+neu.id))?meta.ordner:slug(objekt)+"__"+neu.id;
+  speicherStatus("warn","Paket wird eingelesen …");
+  try{
+    const pfad="Bauaufnahmen/"+ord;let n=0;
+    for(const [name,eintrag] of Object.entries(zip.files)){
+      if(eintrag.dir||!/^(Fotos|Plaene)\/[^/]+$/.test(name))continue;
+      await Speicher.schreibenDatei(pfad+"/"+name,await eintrag.async("blob"));n++;
+    }
+    if(Speicher.tablet)neu.tabletExport=neu.geaendert||new Date().toISOString();   // frisch vom PC: nichts offen
+    await Speicher.schreibenJSON(pfad+"/bauaufnahme.json",neu);
+    // Tablet: Projektangaben und eigene Angaben vom PC mitnehmen
+    if(Speicher.tablet&&meta.projekt){
+      const d=(await Speicher.lesenJSON("Projekte.json")).daten||{version:1,bew:[],hz:[]};
+      d.bew=(d.bew||[]).filter(p=>p.id!==meta.projekt.id).concat([meta.projekt]);
+      await Speicher.schreibenJSON("Projekte.json",d);
+    }
+    if(Speicher.tablet&&meta.benutzer)await benutzerSpeichern(meta.benutzer);
+    bildCache.clear();ba=null;baOrdner="";
+    speicherStatus("ok","Gespeichert "+uhrzeit()+" · "+Speicher.name);
+    toast(`«${objekt}» eingelesen (${n} Fotos/Pläne)`);
+    if(location.hash==="#p="+encodeURIComponent(neu.id))await route();else location.hash="p="+encodeURIComponent(neu.id);
+  }catch(e){speicherStatus("err","Einlesen fehlgeschlagen");alert("Einlesen fehlgeschlagen: "+e.message);}
+}
+async function tabletEntfernen(){
+  if(!ba||!Speicher.tablet)return;
+  if(dirty){clearTimeout(saveTimer);await speichernJetzt();}
+  const offen=nichtExportiert(ba);
+  if(!confirm(`«${ba.f.objekt||"Bauaufnahme"}» vom Tablet löschen?\n\n`+(offen?"ACHTUNG: Seit dem letzten Export wurde etwas geändert – diese Änderungen sind dann verloren!\n\n":"Der letzte Export war am "+zeitTxt(ba.tabletExport)+".\n\n")+"Nur löschen, wenn das Paket am PC eingelesen ist."))return;
+  await Speicher.loeschen(pfadBA());
+  ba=null;baOrdner="";dirty=false;bildCache.clear();
+  toast("Vom Tablet gelöscht");location.hash="";
+}
+
+/* =====================================================================
+   Ansicht: Übersicht aller Bauaufnahmen
+   ===================================================================== */
+async function zeichneUebersicht(){
+  ba=null;baOrdner="";
+  const ordner=(await Speicher.liste("Bauaufnahmen")).filter(e=>e.art==="directory");
+  const karten=[];
+  for(const o of ordner){
+    const r=await Speicher.lesenJSON("Bauaufnahmen/"+o.name+"/bauaufnahme.json");
+    if(!r.daten)continue;
+    const d=r.daten,f=d.f||{},fotos=d.fotos||{};
+    const kats=Array.isArray(f.kategorien)?f.kategorien:[];
+    karten.push({id:o.name.split("__").pop(),objekt:f.objekt||o.name,ort:f.plzort||"",datum:f.begehung_d||"",kats,
+      fotos:Object.values(fotos).reduce((n,a)=>n+a.length,0),plaene:(d.plaene||[]).length,geaendert:d.geaendert||"",offen:Speicher.tablet&&nichtExportiert(d)});
+  }
+  karten.sort((a,b)=>String(b.geaendert).localeCompare(String(a.geaendert)));
+  $("#app").innerHTML=`
+    <div class="ba-top"><h2>Bauaufnahmen</h2><span class="meta">${karten.length} gespeichert</span><div class="grow"></div>
+      <input class="search" id="qba" type="search" placeholder="Suchen …">
+      <button class="btn" id="btnPaket" type="button" title="${Speicher.tablet?"Paket vom PC (Fuers-Tablet_….zip) einlesen":"Vom Tablet exportiertes Paket (Vom-Tablet_….zip) einlesen"}">${Speicher.tablet?"⇩ Paket vom PC einlesen":"⇩ Vom Tablet einlesen"}</button>
+      <button class="btn primary" id="btnNeu" type="button">+ Neue Bauaufnahme</button></div>
+    ${Speicher.tablet?tabletHinweis(karten):""}
+    <div class="sect-head"><span>Alle Bauaufnahmen</span><small>zuletzt bearbeitet zuerst</small></div>
+    <div class="tw" style="padding:14px">${karten.length?`<div class="cards">${karten.map(k=>`
+      <div class="card" data-id="${esc(k.id)}" data-such="${esc((k.objekt+" "+k.ort).toLowerCase())}">
+        <span class="t">${esc(k.objekt)}</span>
+        <span class="s">${esc(k.ort)}${k.datum?" · Begehung "+datum(k.datum):""}</span>
+        <span class="s">${k.kats.length?"Kat. "+k.kats.join(", ")+" · ":""}${k.fotos} Fotos · ${k.plaene} Pläne</span>
+        ${k.offen?`<span class="chip-export">Noch nicht an PC übertragen</span>`:""}
+      </div>`).join("")}</div>`:`<div class="empty">Noch keine Bauaufnahmen. Lege eine neue an – oder in der Projektliste beim Projekt auf «+ Anlegen» klicken.</div>`}</div>`;
+  $("#btnNeu").onclick=neuDialog;
+  $("#btnPaket").onclick=()=>$("#filePaket").click();
+  const q=$("#qba");q.oninput=()=>document.querySelectorAll(".card").forEach(c=>c.hidden=!c.dataset.such.includes(q.value.toLowerCase()));
+}
+async function neuDialog(){
+  const r=await Speicher.lesenJSON("Projekte.json");
+  const proj=((r.daten&&r.daten.bew)||[]).filter(p=>!p.archiv).sort((a,b)=>a.name.localeCompare(b.name,"de"));
+  $("#neuProj").innerHTML=`<option value="">– kein Projekt –</option>`+proj.map(p=>`<option value="${esc(p.id)}">${esc(p.name)}${p.ort?" ("+esc(p.ort)+")":""}</option>`).join("");
+  $("#neuName").value="";$("#neuExcel").value="";$("#dlgNeu").showModal();
+}
+$("#frmNeu").addEventListener("submit",async e=>{
+  e.preventDefault();
+  const pid=$("#neuProj").value,name=$("#neuName").value.trim();
+  if(!pid&&!name){$("#neuName").focus();return;}
+  $("#dlgNeu").close();
+  excelNachOeffnen=$("#neuExcel").files[0]||null;
+  if(pid){location.hash="p="+encodeURIComponent(pid);return;}
+  const id=neueId();
+  baOrdner=slug(name)+"__"+id;
+  ba={id,version:2,projektId:"",erstellt:new Date().toISOString(),f:{objekt:name,kanton:"VS",kategorien:katAusName(name),teilnehmende:ICH.name,begehung_d:heute()},fotos:{},plaene:[]};
+  await speichernJetzt();
+  location.hash="p="+encodeURIComponent(id);
+});
+document.querySelectorAll("[data-close]").forEach(b=>b.onclick=()=>b.closest("dialog").close());
+
+/* =====================================================================
+   Ereignisse
+   ===================================================================== */
+$("#app").addEventListener("change",e=>{if(e.target.matches("select.quelle")){e.target.className="quelle"+(e.target.value?" "+qKl(e.target.value):"");}if(e.target.matches("select[data-k]"))navZeichnen();});
+$("#app").addEventListener("input",e=>{
+  const el=e.target.closest("[data-k]");if(!el||!ba)return;
+  const k=el.dataset.k;ba.f[k]=el.hasAttribute("data-zust")?el.value.split(" – ")[0]:el.value;
+  if(k==="objekt")$("#titel").textContent=el.value||"Bauaufnahme";
+  if(k.startsWith("ebf_")){const s=ebfTotal(),t=s?s.toLocaleString("de-CH")+" m²":"–";$("#ebfSumme").textContent=t;$("#kopfEbf").textContent=t;}
+  if(k==="pv_grund"){const b=el.closest(".pflicht");if(b)b.classList.toggle("leer",!el.value.trim());}
+  const mf=el.closest(".mehr-feld");if(mf)mf.classList.toggle("gefuellt",!!String(el.value||"").trim());
+  geaendert();navZeichnen();
+});
+$("#app").addEventListener("click",e=>{
+  const card=e.target.closest(".card");if(card){location.hash="p="+encodeURIComponent(card.dataset.id);return;}
+  const nav=e.target.closest("[data-sec]");if(nav){e.preventDefault();kapitelZeigen(KAPITEL.findIndex(k=>k[0]===nav.dataset.sec));return;}
+  const kw=e.target.closest("[data-kap]");if(kw){kapitelZeigen(+kw.dataset.kap);return;}
+  const al=e.target.closest("[data-alle]");if(al){const sec=al.closest("section");sec.querySelectorAll(".kart:not(.fest)").forEach(k=>{const t=k.dataset.karte;if(al.dataset.alle==="1"){kartenOffen.add(t);k.classList.remove("zu");}else{kartenOffen.delete(t);k.classList.add("zu");kartenKurz(k);}});return;}
+  const mb=e.target.closest(".mehr-btn");if(mb){const k=mb.closest(".kart"),t=k.dataset.karte;k.classList.toggle("zeig-mehr");if(k.classList.contains("zeig-mehr"))mehrOffen.add(t);else mehrOffen.delete(t);mb.textContent=k.classList.contains("zeig-mehr")?"− Weniger Angaben":"+ Mehr Angaben";return;}
+  const kh=e.target.closest(".kart:not(.fest)>.kh");if(kh&&!e.target.closest("input,select,button,a")){const k=kh.parentElement,t=k.dataset.karte;k.classList.toggle("zu");if(k.classList.contains("zu")){kartenOffen.delete(t);kartenKurz(k);}else kartenOffen.add(t);return;}
+  if(e.target.closest("#btnExcel")){$("#fileExcel").click();return;}
+  if(e.target.closest("#btnPaketExport")){paketExport();return;}
+  if(e.target.closest("#btnEntfernen")){tabletEntfernen();return;}
+  if(e.target.closest("#btnNachf")){nachforderungKopieren();return;}
+  if(e.target.closest("#gwrBtn")){gwrSuchen();return;}
+  if(e.target.closest("#gwrAuf")){gwrOffen=true;zeichneAufnahme();return;}
+  if(e.target.closest("#solarBtn")){solarHolen();return;}
+  const gi=e.target.closest("[data-gwrid]");if(gi){gwrLaden(gi.dataset.gwrid);return;}
+  if(e.target.closest("#gwrOk")){gwrUebernehmen();return;}
+  if(e.target.closest("#gwrAbbr")){gwrOffen=false;zeichneAufnahme();return;}
+  if(e.target.closest("#btnZusVorschlag")){if(ba.f.zusammenfassung&&!confirm("Bestehende Zusammenfassung durch den Vorschlag ersetzen?"))return;ba.f.zusammenfassung=zusammenfassungVorschlag();geaendert();zeichneAufnahme();return;}
+  const ga=e.target.closest("[data-gadd]");if(ga){gruppeNeu(ga.dataset.gadd);return;}
+  const gd=e.target.closest("[data-gdel]");if(gd){const [n,id]=gd.dataset.gdel.split(":");gruppeWeg(n,id,{fenster:"Diese Fenstergruppe",fassade:"Diese Fassade",sonst:"Diese Besonderheit"}[n]);return;}
+  const nb=e.target.closest("[data-neu]");if(nb){neuOffen.add(nb.dataset.neu);zeichneAufnahme();return;}
+  const ub=e.target.closest("[data-ulbem]");if(ub){ulBemOffen.add(ub.dataset.ulbem);zeichneAufnahme();const i=document.querySelector(`[data-k="${ub.dataset.ulbem}_bem"]`);if(i)i.focus({preventScroll:true});return;}
+  const kt=e.target.closest(".kat-tile");
+  if(kt&&ba&&!e.target.closest("input")){katUmschalten(kt.dataset.kat);return;}
+  const chip=e.target.closest(".chip");
+  if(chip&&ba){
+    const grp=chip.parentElement,k=grp.dataset.chips,val=chip.dataset.v;
+    if(grp.hasAttribute("data-multi")){
+      const arr=Array.isArray(ba.f[k])?ba.f[k].slice():[];
+      const i=arr.indexOf(val);if(i>=0)arr.splice(i,1);else arr.push(val);
+      ba.f[k]=arr;chip.classList.toggle("on",i<0);
+    }else{
+      ba.f[k]=ba.f[k]===val?"":val;   // nochmals klicken = abwählen
+      grp.querySelectorAll(".chip").forEach(c=>c.classList.toggle("on",c.dataset.v===ba.f[k]));
+    }
+    geaendert();navZeichnen();
+    if(k.includes("_zust")||k.startsWith("u_")||k==="pv_geeignet")zeichneAufnahme();
+    return;
+  }
+  const ren=e.target.closest("[data-fren]");if(ren){fotoUmbenennen(ren);return;}
+  const del=e.target.closest("[data-fdel]");if(del){e.stopPropagation();fotoLoeschen(del.dataset.fb,del.dataset.fdel);return;}
+  const add=e.target.closest("[data-fadd]");if(add){fotoZiel={key:add.dataset.fadd,label:add.dataset.lab};$("#fileFoto").click();return;}
+  const zeig=e.target.closest("[data-zeig]");if(zeig){const p=zeig.dataset.zeig;bildUrl(p).then(u=>{$("#lbImg").src=u;const f=(ba.fotos[zeig.dataset.fb]||[]).find(x=>x.datei===p);$("#lbCap").textContent=(f&&(f.titel||f.label))||"";$("#lb").hidden=false;});return;}
+  if(e.target.closest("#planAdd")){$("#filePlan").click();return;}
+  const po=e.target.closest("[data-open]");if(po){planOeffnen(+po.dataset.open);return;}
+  const pd=e.target.closest("[data-pdel]");if(pd){planLoeschen(+pd.dataset.pdel);return;}
+});
+function katUmschalten(k){
+  const arr=Array.isArray(ba.f.kategorien)?ba.f.kategorien.slice():[];
+  const i=arr.indexOf(k);if(i>=0)arr.splice(i,1);else arr.push(k);
+  ba.f.kategorien=KATEGORIEN.map(x=>x[0]).filter(x=>arr.includes(x));geaendert();zeichneAufnahme();
+  if(i<0){const inp=document.querySelector(`[data-k="ebf_${k}"]`);if(inp)inp.focus({preventScroll:true});}
+}
+$("#app").addEventListener("keydown",e=>{if(e.target.id==="gwrSuche"&&e.key==="Enter"){e.preventDefault();gwrSuchen();return;}const kt=e.target.closest(".kat-tile");if(kt&&e.target===kt&&(e.key==="Enter"||e.key===" ")){e.preventDefault();katUmschalten(kt.dataset.kat);}});
+$("#app").addEventListener("change",e=>{const c=e.target.closest("[data-pdoku]");if(c&&ba){ba.plaene[+c.dataset.pdoku].inDoku=c.checked;geaendert();}});
+$("#fileExcel").onchange=async e=>{const d=e.target.files[0];e.target.value="";if(d&&ba)await excelUebernehmen(d);};
+$("#filePaket").onchange=async e=>{const d=e.target.files[0];e.target.value="";if(d)await paketEinlesen(d);};
+$("#lb").onclick=()=>$("#lb").hidden=true;
+document.addEventListener("keydown",e=>{if(e.key==="Escape")$("#lb").hidden=true;});
+$("#fileFoto").onchange=async e=>{const f=e.target.files;if(f.length&&fotoZiel)await fotosHinzufuegen(fotoZiel.key,fotoZiel.label,f);e.target.value="";};
+$("#filePlan").onchange=async e=>{const f=e.target.files;if(f.length)await plaeneHinzufuegen(f);e.target.value="";};
+// Dateien direkt auf einen Foto-Block oder den Planbereich ziehen
+$("#app").addEventListener("dragover",e=>{const d=e.target.closest("[data-drop],[data-fotoblock]");if(!d||!ba)return;e.preventDefault();d.classList.add("over");});
+$("#app").addEventListener("dragleave",e=>{const d=e.target.closest("[data-drop],[data-fotoblock]");if(d)d.classList.remove("over");});
+$("#app").addEventListener("drop",e=>{
+  const d=e.target.closest("[data-drop],[data-fotoblock]");if(!d||!ba)return;e.preventDefault();d.classList.remove("over");
+  if(d.dataset.drop==="plan"){plaeneHinzufuegen(e.dataTransfer.files);return;}
+  // ersten freien festen Platz belegen
+  const key=d.dataset.fotoblock,labels=d.dataset.labels.split("|"),arr=ba.fotos[key]||[];
+  const frei=labels.find(l=>!arr.some(p=>p.label===l))||"";
+  fotosHinzufuegen(key,frei,e.dataTransfer.files);
+});
+
+async function route(){
+  if(dirty){clearTimeout(saveTimer);await speichernJetzt();}
+  document.body.classList.remove("bericht");
+  const id=hashId();
+  if(id){await oeffnen(id,istBericht());}else await zeichneUebersicht();
+  window.scrollTo(0,0);
+}
+window.addEventListener("hashchange",()=>{if(Speicher.bereit)route();});
+if(Speicher.tablet){document.body.classList.add("tablet");document.title="Bauaufnahme (Tablet) – Gattlen";}
+ordnerVerbinden(route);
+</script>
+</body>
+</html>

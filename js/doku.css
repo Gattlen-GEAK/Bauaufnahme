@@ -1,0 +1,135 @@
+/* =====================================================================
+   doku.css – Druckbild der Bauaufnahme-Dokumentation
+   (gleiche Gestaltung wie der Bericht der Gebäudeanalyse)
+   ===================================================================== */
+.doc{--g:#6DAE1B;--gd:#4F8712;--b:#1d2329;--t:#1d2329;--m:#6b7280;--l:#e5e7eb;--k:#e2e5e9;
+  width:210mm;padding:0 17mm 20mm;font-size:9.6pt;line-height:1.5;color:var(--t)}
+.doc *{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+.doc p{margin:0 0 6pt}
+@media screen{.doc .seite{margin:16mm -17mm 14mm}.doc .planblatt{margin:16mm -17mm 0;padding:10mm 17mm 0}}
+
+/* ---------- Deckblatt ---------- */
+.doc .dk{page:dk;break-after:page;height:297mm;display:flex;flex-direction:column;overflow:hidden;background:#fff;margin:0 -17mm}
+.doc .dk-kopf{display:flex;justify-content:space-between;align-items:flex-start;padding:16mm 17mm 0}
+.doc .dk-kopf img{height:16mm}
+.doc .dk-firma{text-align:right;font-size:8.5pt;color:var(--m);line-height:1.5}
+.doc .dk-titel{padding:22mm 17mm 10mm}
+.doc .dk-over{font-size:8.5pt;text-transform:uppercase;letter-spacing:.14em;color:var(--gd);font-weight:600;margin-bottom:8pt}
+.doc .dk h1{font-size:34pt;line-height:1.05;margin:0 0 14pt;font-weight:600;letter-spacing:-.02em;color:var(--b)}
+.doc .dk h1 span{font-weight:300;color:#4b5563}
+.doc .dk-obj{font-size:17pt;font-weight:600;border-left:4pt solid var(--g);padding-left:10pt;line-height:1.25}
+.doc .dk-adr{font-size:11pt;color:var(--m);padding-left:14pt;margin-top:2pt}
+.doc .dk-hero{flex:1;margin:0 17mm;border-radius:8pt;overflow:hidden;background:#eef0f3;min-height:0}
+.doc .dk-hero img{width:100%;height:100%;object-fit:cover;display:block}
+.doc .dk-hero-leer{height:100%;display:grid;place-items:center;color:#9ca3af;font-size:14pt;background:linear-gradient(135deg,#f1f8e8,#eef0f3)}
+.doc .dk-fuss{display:grid;grid-template-columns:repeat(4,1fr);gap:10pt;padding:10mm 17mm 14mm;margin-top:10mm;background:#1d2329;color:#fff}
+.doc .dk-fuss div{display:flex;flex-direction:column;gap:2pt;min-width:0}
+.doc .dk-fuss small{font-size:7pt;text-transform:uppercase;letter-spacing:.1em;color:#9ca3af}
+.doc .dk-fuss b{font-size:10pt;font-weight:600;line-height:1.3}
+.doc .dk-fuss span{font-size:8pt;color:#d1d5db}
+
+/* ---------- Kapitel ---------- */
+.doc h2{display:flex;align-items:center;gap:10pt;font-size:17pt;font-weight:600;margin:0 0 12pt;padding-bottom:8pt;border-bottom:2pt solid var(--g);color:var(--b);letter-spacing:-.01em;break-after:avoid}
+.doc h2 .nr{display:inline-grid;place-items:center;min-width:24pt;height:24pt;border-radius:50%;background:var(--g);color:#fff;font-size:11pt;font-weight:600;letter-spacing:0}
+.doc h3{font-size:11pt;font-weight:600;margin:14pt 0 6pt;color:var(--b)}
+.doc h3:first-child{margin-top:0}
+.doc .kapitel-abstand{height:10mm}
+.doc .r{text-align:right!important;white-space:nowrap}
+.doc .mut{color:var(--m)}
+
+/* ---------- Kennzahlen ---------- */
+.doc .fakten{display:grid;grid-template-columns:repeat(4,1fr);gap:8pt;margin:0 0 10pt}
+.doc .fakt{border:.75pt solid var(--k);border-top:3pt solid var(--g);border-radius:6pt;padding:8pt 10pt}
+.doc .fakt b{display:block;font-size:15pt;font-weight:600;color:var(--b);line-height:1.2;letter-spacing:-.01em}
+.doc .fakt span{font-size:7.8pt;color:var(--m);text-transform:none;letter-spacing:0}
+.doc .katzeile{margin:0 0 12pt}
+.doc .katchip{border-color:var(--k);background:#fafbfc}
+
+/* ---------- Tabellen ---------- */
+.doc table{width:100%;border-collapse:collapse;font-size:8.8pt;margin:4pt 0 8pt}
+.doc th{background:#f3f4f6;color:#4b5563;font-weight:600;text-align:left;padding:5pt 6pt;font-size:7.6pt;text-transform:uppercase;letter-spacing:.04em;border-bottom:1pt solid #d1d5db;white-space:nowrap}
+.doc td{padding:5pt 6pt;border-bottom:.5pt solid var(--l);vertical-align:top}
+.doc tr{break-inside:avoid}
+.doc tr.sum td{font-weight:600;background:#f1f8e8;border-top:1pt solid #cfe6b1;border-bottom:1pt solid #cfe6b1}
+.doc table.kvt{font-size:8.8pt}
+.doc table.kvt td{padding:4pt 8pt 4pt 0;border-bottom:.5pt solid #eef0f3}
+.doc table.kvt td:first-child{width:42%;color:var(--m);font-weight:400}
+.doc table.kvt td:last-child{font-weight:500}
+.doc .zw{gap:14pt}
+.doc table.zu-tab{font-size:8.4pt}
+.doc table.zu-tab td{padding:3pt 6pt}
+.doc table.zu-tab th{padding:4pt 6pt}
+.doc table.zu-tab td:nth-child(2){width:46%}
+.doc table.zu-tab b{font-weight:600}
+.doc table.zu-tab tr.neu-ber td{border-top:1pt solid #d1d5db}
+
+/* Zustand */
+.doc .zb{font-size:7.4pt;padding:1pt 6pt;border-radius:99pt;font-weight:600;letter-spacing:0}
+.doc .zb-I{background:#e8f5e9;color:#2e7d32}
+.doc .zb-LA{background:#fff8e1;color:#a66b00}
+.doc .zb-A{background:#fdecea;color:#c62828}
+.doc .zb-leer{background:#f3f4f6;color:#9ca3af}
+
+/* ---------- Zusammenfassung ---------- */
+.doc .zusammen{border:.75pt solid var(--k);border-radius:6pt;background:#fafbfc;padding:9pt 12pt;gap:0;font-size:8.9pt;line-height:1.5;margin-bottom:8pt}
+.doc .zusammen .za{grid-template-columns:30mm 1fr;gap:4mm;padding:5pt 0;border-bottom:.5pt solid var(--l)}
+.doc .zusammen .za:first-child{padding-top:0}
+.doc .zusammen .za:last-child{padding-bottom:0;border-bottom:0}
+.doc .zusammen h4{color:var(--gd);font-size:7.6pt;letter-spacing:.06em}
+.doc .blick-fuss{display:flex;gap:6pt;border:0;padding:0;font-size:8pt}
+.doc .blick-fuss span{background:#f3f4f6;border-radius:99pt;padding:2pt 9pt}
+.doc .blick-fuss b{font-size:9pt;font-weight:600;margin-right:2pt}
+.doc .blick-fuss .offen{background:#fdecea;color:#c62828}
+.doc .blick-fuss .offen b{color:#c62828}
+
+/* ---------- Steckbriefe ---------- */
+.doc .sb{border:.75pt solid var(--k);border-radius:6pt;padding:0;margin:0 0 9pt;overflow:hidden;break-inside:avoid;background:#fff}
+.doc .sb-kopf{display:flex;align-items:center;gap:8pt;margin:0;padding:6pt 11pt;background:#f6f7f9;border-bottom:.75pt solid var(--k);border-left:3pt solid var(--g)}
+.doc .sb-kopf h3{margin:0;flex:1;font-size:10.5pt;font-weight:600}
+.doc .sb-body{padding:8pt 11pt 10pt;gap:12pt}
+.doc .sb.klein{padding:4pt 11pt}
+.doc .sb.klein table{margin:0}
+.doc .sb .fotogrid{margin:0;padding:0 11pt 10pt}
+.doc table.sbt{font-size:8.6pt;margin:0}
+.doc table.sbt td{padding:3.5pt 6pt 3.5pt 0;border-bottom:.5pt solid #eef0f3}
+.doc table.sbt td:first-child{color:var(--m);width:40%}
+.doc table.sbt td:not(:first-child){font-weight:500}
+.doc table.sbt th{background:none;border-bottom:.75pt solid #d1d5db;padding:2pt 6pt 3pt 0;font-size:7pt;color:var(--m)}
+.doc table.sbt td.neu{color:var(--gd);font-weight:600}
+.doc .sb .notiz{margin-top:7pt;font-size:8.8pt;background:#f8faf5;border-left:2pt solid var(--g);border-radius:0 4pt 4pt 0;padding:4pt 8pt}
+.doc .sb-fotos{gap:5pt}
+.doc .sb-fotos.n1{max-width:72%}
+.doc .notiz{border-left:2pt solid var(--g);padding:3pt 0 3pt 8pt}
+
+/* ---------- Fotos ---------- */
+.doc figure img{border-radius:4pt;border:.5pt solid var(--k)}
+.doc figcaption{font-size:7.4pt;color:var(--m);margin-top:2pt}
+.doc .fotogrid.vier{gap:6pt}
+.doc .ansichten h3{margin-top:12pt}
+
+/* ---------- Abschluss & Pläne ---------- */
+.doc .abschluss{display:grid;grid-template-columns:1fr 1fr 1.4fr;gap:10pt;margin-top:14mm;padding:9pt 12pt;border-top:2pt solid var(--g);background:#fafbfc;break-inside:avoid}
+.doc .abschluss div{display:flex;flex-direction:column;gap:1pt}
+.doc .abschluss small{font-size:7pt;text-transform:uppercase;letter-spacing:.1em;color:var(--m)}
+.doc .abschluss b{font-size:9.5pt;font-weight:600}
+.doc .abschluss span{font-size:8pt;color:var(--m)}
+.doc .plantitel{font-size:8.5pt;font-weight:600;color:#4b5563;margin-bottom:4pt}
+.doc .planblatt img{border:.75pt solid var(--k);border-radius:4pt}
+.doc .fuss{display:none}
+
+/* ---------- Druck ---------- */
+@media print{
+  .doc{padding:0;width:auto}
+  .doc .dk{margin:0}
+  html,body,body.bericht,body.bericht main,#app{background:#fff!important}
+  .doc .planblatt.quer img{max-height:140mm}
+  .doc .planblatt img{max-height:215mm}
+}
+
+/* ---------- Seitenkontrolle: Kapitel enger setzen (js/seiten.js) ---------- */
+.doc .sp-1{zoom:.94}
+.doc .sp-2{zoom:.88}
+.doc .sp-3{zoom:.82}
+.doc h2.sp-1,.doc h2.sp-2,.doc h2.sp-3{zoom:1}
+.doc .blick-fuss{margin:0 0 12pt}
+.doc .katzeile{margin:0 0 8pt}

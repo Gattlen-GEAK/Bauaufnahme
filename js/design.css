@@ -1,0 +1,251 @@
+/* =====================================================================
+   design.css – hell, ruhig, professionell
+   Wird von jeder Seite als LETZTES Stylesheet geladen und gilt nur am
+   Bildschirm. Ausdrucke und PDF-Berichte bleiben unverändert.
+   Zum Zurückschalten auf das alte Design: Zeile mit design.css entfernen.
+   ===================================================================== */
+@media screen {
+:root{
+  --bg:#F4F5F7; --line:#E2E5E9; --line2:#D3D8DE; --grey:#EEF0F3; --grey-l:#F7F8FA;
+  --ink:#1D2329; --muted:#5E6873; --dark:#2A3036;
+  --green:#6DAE1B; --green-d:#4F8712; --green-l:#F1F8E8; --green-m:#CFE6B1;
+  --r:10px; --r-s:7px;
+  --sh:0 1px 2px rgba(16,24,40,.04),0 1px 3px rgba(16,24,40,.07);
+  --sh-l:0 12px 32px rgba(16,24,40,.14),0 2px 6px rgba(16,24,40,.06);
+  --ring:0 0 0 3px rgba(109,174,27,.20);
+}
+html,body{background:var(--bg);color:var(--ink);font-family:"Segoe UI",system-ui,-apple-system,"Helvetica Neue",Arial,sans-serif;font-size:14px;-webkit-font-smoothing:antialiased}
+b,strong,th,h1,h2,h3,h4{font-weight:600}
+
+/* ---------- Kopfzeile: weiss, ruhig ---------- */
+header{background:#fff;color:var(--ink);border-bottom:1px solid var(--line);box-shadow:0 1px 0 rgba(16,24,40,.02);position:sticky;top:0;z-index:60}
+.head{padding:8px 24px;gap:18px;min-height:66px}
+.head img{content:url("logo.png");height:50px;width:auto;image-rendering:-webkit-optimize-contrast}
+.head .title{border-left:1px solid var(--line);padding-left:18px}
+.head h1{color:var(--ink);font-size:16px;font-weight:600;letter-spacing:0}
+.head .who{color:var(--muted);font-size:12px}
+.navs{gap:2px;background:var(--grey-l);border:1px solid var(--line);border-radius:999px;padding:3px}
+.head a.nav{color:var(--muted);font-weight:600;font-size:13.5px;padding:6px 14px;border:0;border-radius:999px}
+.head a.nav:hover{color:var(--ink);background:#fff;border:0}
+.head a.nav.on{color:#fff;background:var(--green);box-shadow:0 1px 2px rgba(16,24,40,.12)}
+.save{color:var(--muted);background:#fff;border:1px solid var(--line);font-size:12px;padding:5px 11px}
+.save.ok .dot{background:var(--green)}
+.hbtn{background:#fff;color:var(--ink);border:1px solid var(--line2);border-radius:var(--r-s);font-weight:600;font-size:13px;padding:7px 12px}
+.hbtn:hover{background:var(--grey-l);border-color:#BFC6CE;color:var(--ink)}
+
+main{padding:20px 24px 60px}
+
+/* ---------- Knöpfe ---------- */
+.btn{border:1px solid var(--line2);background:#fff;color:var(--ink);border-radius:var(--r-s);font-weight:600;padding:8px 14px;box-shadow:0 1px 1px rgba(16,24,40,.03);transition:background .12s,border-color .12s}
+.btn:hover{background:var(--grey-l);border-color:#BFC6CE}
+.btn.primary{background:var(--green);border-color:var(--green);color:#fff;box-shadow:0 1px 2px rgba(79,135,18,.25)}
+.btn.primary:hover{background:var(--green-d);border-color:var(--green-d)}
+.btn.dark{background:var(--dark);border-color:var(--dark)}
+.btn.danger{background:transparent;border-color:transparent;box-shadow:none}
+.btn.small{padding:4px 10px;font-size:12px}
+.btn:disabled{opacity:.5;cursor:default}
+
+/* ---------- Eingabefelder: weiss, klarer Fokus ---------- */
+input.search,select.flt,.f input,.f select,.f textarea,.bt-kopf .fl input,.bt-kopf .fl select,.bt-in{background:#fff;border:1px solid var(--line2);border-radius:var(--r-s)}
+input.search,select.flt{padding:8px 12px}
+.f input:focus,.f select:focus,.f textarea:focus,input.search:focus,select.flt:focus,.bt-kopf .fl input:focus,.bt-kopf .fl select:focus,.bt-in:focus{outline:none;border-color:var(--green);box-shadow:var(--ring);background:#fff}
+.f label{color:var(--muted);font-weight:600;font-size:12px}
+.tog{background:#fff;border-color:var(--line2);border-radius:var(--r-s)}
+.seg{border-color:var(--line2);border-radius:var(--r-s)}
+.seg button{font-weight:600}
+
+/* ---------- Hinweisband ---------- */
+.banner{background:#FFF8E1;border:1px solid #F1DE9E;border-radius:var(--r);padding:14px 18px;box-shadow:var(--sh)}
+
+/* ---------- Bereiche & Reiter (Projektliste) ---------- */
+.areas{gap:4px;background:#fff;border:1px solid var(--line);border-radius:var(--r);padding:4px;display:inline-flex;box-shadow:var(--sh)}
+.area,.area:first-child,.area:last-child{border:0;border-radius:var(--r-s);background:transparent;padding:8px 18px;font-size:14px;font-weight:600;color:var(--muted)}
+.area:hover{background:var(--grey-l);color:var(--ink)}
+.area[aria-selected="true"]{background:var(--dark);color:#fff}
+.area .n{font-weight:600}
+.tab{font-weight:600;padding:8px 12px}
+.tab[aria-selected="true"]{border-bottom-color:var(--green)}
+
+/* ---------- Abschnittskopf + Tabelle als eine Karte ---------- */
+.sect-head{background:#fff;color:var(--ink);border:1px solid var(--line);border-bottom:1px solid var(--line);border-radius:var(--r) var(--r) 0 0;padding:13px 18px;font-size:15px;font-weight:600}
+.sect-head small{color:var(--muted);font-weight:500}
+.tw{background:#fff;border:1px solid var(--line);border-top:0;border-radius:0 0 var(--r) var(--r);box-shadow:var(--sh)}
+thead th{background:var(--grey-l);color:var(--muted);font-size:11px;font-weight:600;letter-spacing:.04em;border-bottom:1px solid var(--line);padding:10px 10px}
+thead th:hover{background:var(--grey)}
+tbody tr.p{background:#fff}
+tbody tr.p td{border-top:0;border-bottom:1px solid var(--line);padding:11px 10px}
+tbody tr.p td:first-child{border-left:3px solid var(--green)}
+tbody tr.p:hover{background:#FAFCF7}
+tbody tr.gap td{height:0;padding:0;border:0}
+td.name{font-weight:600}
+.pill{font-weight:600;padding:3px 10px}
+.ck{border-radius:6px}
+.empty{background:#fff;border-radius:var(--r);color:var(--muted)}
+.foot{color:var(--muted)}
+
+/* ---------- Karten ---------- */
+.card{border-radius:var(--r);border:1px solid var(--line);border-left:4px solid var(--green);box-shadow:var(--sh)}
+.card:hover{border-color:var(--line2);box-shadow:0 4px 14px rgba(16,24,40,.08)}
+
+/* ---------- Dialoge: heller Kopf ---------- */
+dialog{border-radius:14px;box-shadow:var(--sh-l)}
+dialog::backdrop{background:rgba(23,28,33,.42);backdrop-filter:blur(2px)}
+.dh{background:#fff;color:var(--ink);border-bottom:1px solid var(--line);padding:16px 22px}
+.dh h2{font-size:17px;font-weight:600}
+.dh button{color:var(--muted);border-radius:8px;width:32px;height:32px}
+.dh button:hover{background:var(--grey);color:var(--ink)}
+.db{background:var(--bg);padding:16px 22px}
+.fs{border-radius:var(--r);border-color:var(--line);box-shadow:var(--sh)}
+.fs h3{background:#fff;color:var(--muted);border-bottom:1px solid var(--line);font-weight:600;padding:10px 14px}
+.df{padding:12px 22px}
+.toast{background:var(--dark);border-radius:var(--r);border-left:4px solid var(--green);box-shadow:var(--sh-l);font-weight:600}
+
+/* ---------- U-Werte ---------- */
+.bt-side,.bt-box,.schnitt,.ampel,.san-erg{border-radius:var(--r);border-color:var(--line);box-shadow:var(--sh)}
+.bt-side .kopf{background:#fff;color:var(--ink);border-bottom:1px solid var(--line)}
+.bt-side .kopf span{color:var(--muted)}
+.bt-side .akt{background:var(--grey-l)}
+.bt-li .c{color:var(--ink)}
+.bt-li .u{background:var(--grey)}
+.bt-box>.h{background:#fff;border-radius:var(--r) var(--r) 0 0}
+.such input{border:1px solid var(--line2);border-radius:var(--r-s)}
+.such input:focus{border-color:var(--green);box-shadow:var(--ring)}
+.treffer{border-radius:var(--r);box-shadow:var(--sh-l)}
+.typ{border-color:var(--line2);border-radius:999px;font-weight:600;color:var(--muted);padding:6px 13px}
+.typ:hover{border-color:var(--green);color:var(--ink)}
+.typ.on{background:var(--dark);border-color:var(--dark);color:#fff}
+.ubig{background:#fff;color:var(--ink);border:1px solid var(--line);border-bottom:0;border-radius:var(--r);box-shadow:var(--sh);border-top:4px solid var(--green)}
+.ubig .l{color:var(--muted)}
+.ubig .v{color:var(--ink);font-weight:600}
+.ubig .v small,.ubig .d{color:var(--muted)}
+.nr{background:var(--dark)}
+.mw-k button.on{background:var(--dark)}
+.warnb{border-radius:var(--r-s)}
+
+/* ---------- Abschnitte (EN-Formulare, Bauaufnahme) ---------- */
+.sec{border-radius:var(--r);border-color:var(--line);box-shadow:var(--sh)}
+.sec>h3{background:#fff;color:var(--ink);border-bottom:1px solid var(--line);font-size:15px;font-weight:600;padding:13px 16px}
+.sec>h3 small{color:var(--muted)}
+.sec>h3 .nr{background:var(--green);color:#fff;font-weight:600}
+.sec h4{background:var(--grey-l);color:var(--muted);font-weight:600;border-bottom:1px solid var(--line)}
+.in{background:#fff;border:1px solid var(--line2);border-radius:var(--r-s)}
+.in:focus{border-color:var(--green);box-shadow:var(--ring);background:#fff}
+.kv>label{color:var(--muted)}
+
+/* ---------- Bauaufnahme ---------- */
+.ba-kopf{border-radius:var(--r);border:1px solid var(--line);border-left:4px solid var(--green);box-shadow:var(--sh)}
+.ba-nav{border-radius:var(--r);box-shadow:var(--sh)}
+.ba-nav a{border-radius:var(--r-s)}
+.ba-nav a.akt{background:var(--green-l);color:var(--ink);font-weight:600;box-shadow:inset 3px 0 0 var(--green)}
+.ba-nav a.akt .nr{background:var(--green);color:#fff}
+.ebf-total{background:var(--dark);border-radius:var(--r-s)}
+
+/* ---------- Flächen ---------- */
+.fl-tabs{border-bottom:1px solid var(--line)}
+.fl-tab{border-color:var(--line);border-radius:var(--r-s) var(--r-s) 0 0;font-weight:600}
+.fl-tab.on{background:#fff;color:var(--ink);border-color:var(--line);box-shadow:inset 0 3px 0 var(--green)}
+.fl-tab.on b{color:var(--ink)}
+.fl-main{border-color:var(--line);border-radius:0 0 var(--r) var(--r);overflow:hidden}
+.fl-box{border-radius:var(--r-s);border-color:var(--line)}
+.fl-box h3{background:#fff;color:var(--muted);border-bottom:1px solid var(--line);font-weight:600}
+.fl-box.sel{border-color:var(--green);box-shadow:var(--ring)}
+.fl-box.sel h3{background:var(--green-l);color:var(--ink)}
+.tb.on{background:var(--dark)}
+
+/* ---------- Aufgaben ---------- */
+.tk-f.on{background:var(--dark)}
+}
+/* «alle öffnen / alle schliessen» auf hellem Kapitelkopf */
+.kap-alle{border:1px solid #dfe3e8;background:#fff;color:#5f6670}
+.kap-alle:hover{background:#f1f8e8;border-color:#cfe6b1;color:#4F8712}
+/* Quelle-Auswahl darf das Label nicht höher machen (Felder bleiben auf einer Linie) */
+select.quelle{height:18px;line-height:16px;padding:0 3px;margin-top:-3px;margin-bottom:-3px;box-sizing:border-box}
+/* Bricht ein Label in einer schmalen Spalte um, bleiben die Eingabefelder trotzdem auf einer Linie */
+.ba-inhalt .fl{justify-content:flex-end}
+/* Leere Quelle-Auswahl nimmt keinen Platz ein → Label bricht nicht um */
+.fl>label{position:relative}
+.fl>label select.quelle:not([class*="q-"]){position:absolute;margin-top:-1px;z-index:2}
+
+/* =====================================================================
+   Design 2 – modern & benutzerfreundlich (nur Bildschirm)
+   ===================================================================== */
+@media screen {
+:root{--kopf:67px}
+/* Kopfzeile: Titelblock fix breit → Navigation springt beim Wechseln nicht */
+.head{flex-wrap:nowrap}
+.head .title{width:190px;flex:none;min-width:0}
+.head h1{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.head .who{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.navs{flex:none}
+.head a.nav{display:inline-flex;align-items:center;gap:7px;transition:background .12s,color .12s}
+.head a.nav::before{content:"";width:16px;height:16px;flex:none;background:currentColor;-webkit-mask:var(--ic) center/contain no-repeat;mask:var(--ic) center/contain no-repeat}
+.head a.nav[href^="Projektliste"]{--ic:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M9 6h12M9 12h12M9 18h12M4 6h.01M4 12h.01M4 18h.01'/%3E%3C/svg%3E")}
+.head a.nav[href^="Bauaufnahme"]{--ic:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M9 3h6v4H9zM9 5H6a1 1 0 0 0-1 1v14a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V6a1 1 0 0 0-1-1h-3M9 14l2 2 4-4'/%3E%3C/svg%3E")}
+.head a.nav[href^="EN-Formulare"]{--ic:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M14 3H6a1 1 0 0 0-1 1v16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8zM14 3v5h5M9 13h6M9 17h6'/%3E%3C/svg%3E")}
+.head a.nav[href^="Flaechen"]{--ic:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 4h16v16H4zM4 9h3M4 14h3M9 4v3M14 4v3M10 10h7v7h-7z'/%3E%3C/svg%3E")}
+.head a.nav[href^="Bauteile"]{--ic:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 3 2 8l10 5 10-5zM2 13l10 5 10-5M2 17.5l10 5 10-5'/%3E%3C/svg%3E")}
+.head a.nav[href^="Gebaeudeanalyse"]{--ic:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 20V11M10 20V5M16 20v-6M21 20H3'/%3E%3C/svg%3E")}
+.save{max-width:240px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex:0 1 auto;min-width:0}
+.hbtn{white-space:nowrap}
+.save .dot{flex:none}
+/* Projektliste hat rechts zusätzliche Knöpfe → früher auf Symbole umstellen */
+@media (max-width:1580px){body.breit .head a.nav{font-size:0;gap:0;padding:8px 11px}body.breit .head a.nav::before{width:18px;height:18px}body.breit .head a.nav.on{font-size:13px;gap:7px}}
+@media (max-width:1460px){.head{gap:12px;padding:8px 16px}.head .title{width:165px;padding-left:14px}.head a.nav{padding:6px 11px}}
+@media (max-width:1320px){.head a.nav{font-size:0;gap:0;padding:8px 11px}.head a.nav::before{width:18px;height:18px}.head a.nav.on{font-size:13px;gap:7px}}
+@media (max-width:1080px){.head .title{display:none}.save{max-width:130px}}
+
+/* Klebende Elemente nicht unter der Kopfzeile verstecken */
+.ba-nav,.tk-side,.bt-side,.erg,.ga-nav{top:calc(var(--kopf) + 14px)}
+@media (min-width:1400px){.tw{overflow:visible}.tw thead th{top:var(--kopf);z-index:4}}
+
+/* Tastatur: sichtbarer Fokus */
+button:focus-visible,a:focus-visible,.chip:focus-visible,[tabindex]:focus-visible{outline:2px solid var(--green);outline-offset:2px}
+
+/* Dezente Scrollbalken */
+*{scrollbar-width:thin;scrollbar-color:#C5CCD3 transparent}
+::-webkit-scrollbar{width:10px;height:10px}
+::-webkit-scrollbar-thumb{background:#C5CCD3;border-radius:10px;border:2px solid transparent;background-clip:content-box}
+::-webkit-scrollbar-thumb:hover{background-color:#A9B2BB}
+
+/* Leere Zustände: freundlicher */
+.empty{padding:44px 24px;font-size:14px;line-height:1.6;border:1px dashed var(--line2);box-shadow:none;text-align:center}
+.empty::before{content:"";display:block;width:46px;height:46px;margin:0 auto 12px;border-radius:12px;background:var(--green-l) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%234F8712' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 7h16M4 7v11a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7M4 7l2-3h12l2 3M9 12h6'/%3E%3C/svg%3E") center/22px no-repeat}
+.empty small{display:block;color:var(--muted);font-size:12.5px;margin-top:4px}
+
+/* Karten in Listen */
+.card{transition:box-shadow .15s,transform .15s,border-color .15s}
+.card:hover{transform:translateY(-1px)}
+
+/* Kleine Fehler aus der Durchsicht */
+.area .n:empty{display:none}
+.fl-tab.aus.on{color:var(--ink)}
+.fz label>b{min-width:104px;margin-right:10px}
+.ga-calc:empty{display:none}
+.ga-calc{margin-bottom:12px}
+.bt-li{align-items:flex-start}
+.bt-li .c,.bt-li .u{margin-top:1px}
+.bt-li .n{white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;line-height:1.35}
+#aUg{min-width:0;width:100%}
+/* «leicht abgenutzt» / «nachfordern»: dunkle Schrift auf Orange (gut lesbar) */
+.chip.on.warn,.seg .chip.warn.on,.ba-inhalt .chips:not([data-multi]) .chip.on.warn{background:#F5B83D;border-color:#E9A521;color:#3B2A00}
+.chip.on.warn small,.chip.on.warn b{color:#3B2A00}
+.fotobox .fz{color:#8A9099}
+/* Datei-Auswahl im gleichen Stil wie die Knöpfe */
+input[type=file]{font:inherit;font-size:13px;color:var(--muted)}
+input[type=file]::file-selector-button{font:inherit;font-weight:600;font-size:13px;color:var(--ink);background:#fff;border:1px solid var(--line2);border-radius:var(--r-s);padding:6px 12px;margin-right:10px;cursor:pointer;transition:background .12s}
+input[type=file]::file-selector-button:hover{background:var(--grey-l)}
+/* Verbrauchstabelle Analyse: Auswahlfelder nicht abschneiden */
+.ga-tab select.in{min-width:150px}
+}
+
+/* Elemente mit «hidden» immer ausblenden (auch wenn eine Klasse display setzt) */
+[hidden]{display:none!important}
+
+/* ---------- Tablet-Version (Bauaufnahme vor Ort) ---------- */
+body.tablet .navs{display:none!important}
+.tablet-info{margin:0 0 14px;padding:12px 16px;border-radius:10px;background:#EEF4FB;border:1px solid #C9DBF0;color:#1d3550;font-size:14px;line-height:1.55}
+.tablet-info .warn-t{color:#8a5300;font-weight:600}
+.chip-export{display:inline-block;margin-top:6px;padding:2px 9px;border-radius:999px;background:#FFF1D6;color:#8a5300;font-size:12px;font-weight:600;align-self:flex-start}
+.btn.export-btn{background:#1f7a4d;border-color:#1f7a4d;color:#fff}
+.btn.export-btn:hover{background:#18643f}
+@media (pointer:coarse){body.tablet .btn{min-height:42px}body.tablet input,body.tablet select{min-height:40px}}
