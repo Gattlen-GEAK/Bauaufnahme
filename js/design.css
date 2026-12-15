@@ -249,3 +249,41 @@ body.tablet .navs{display:none!important}
 .btn.export-btn{background:#1f7a4d;border-color:#1f7a4d;color:#fff}
 .btn.export-btn:hover{background:#18643f}
 @media (pointer:coarse){body.tablet .btn{min-height:42px}body.tablet input,body.tablet select{min-height:40px}}
+
+/* ---------- Plan beschriften ---------- */
+body.pe-offen{overflow:hidden}
+.pe{position:fixed;inset:0;z-index:200;background:#2b323b;display:flex;flex-direction:column;user-select:none;-webkit-user-select:none}
+.pe-leiste{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;padding:8px 12px;background:#1b2027;color:#fff;box-shadow:0 2px 8px rgba(0,0,0,.25)}
+.pe-leiste button{appearance:none;border:0;background:transparent;color:#e5e9ef;border-radius:8px;min-width:40px;height:40px;padding:0 8px;display:inline-flex;align-items:center;justify-content:center;gap:6px;font:600 13px Inter,"Segoe UI",sans-serif;cursor:pointer}
+.pe-leiste button:hover{background:#2d353f}
+.pe-leiste button:disabled{opacity:.35;cursor:default;background:transparent}
+.pe-leiste button.on{background:#6ab023;color:#fff}
+.pe-leiste svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.pe-leiste .pe-fertig{background:#6ab023;color:#fff;padding:0 16px}
+.pe-leiste .pe-fertig:hover{background:#5a9a1c}
+.pe-titel{display:flex;flex-direction:column;min-width:0;max-width:240px;line-height:1.25}
+.pe-titel b{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:14px}
+.pe-titel span{font-size:12px;color:#9aa5b1}
+.pe-gr{display:flex;align-items:center;gap:2px;padding-left:12px;border-left:1px solid #39424d}
+.pe-gr#peSeiten span{font-size:13px;color:#cbd2d9;padding:0 6px;white-space:nowrap}
+.pe-farbe{min-width:34px!important;padding:0!important}
+.pe-farbe::before{content:"";width:22px;height:22px;border-radius:50%;background:var(--c);box-shadow:0 0 0 2px #1b2027,0 0 0 3px #59636e}
+.pe-farbe.on{background:transparent!important}
+.pe-farbe.on::before{box-shadow:0 0 0 2px #1b2027,0 0 0 4px #fff}
+.pe-dicke{min-width:34px!important;padding:0!important}
+.pe-dicke i{display:block;border-radius:50%;background:#e5e9ef}
+.pe-dicke.on{background:#3a4450!important}
+.pe-buehne{position:relative;flex:1;overflow:hidden;touch-action:none;cursor:crosshair}
+.pe-buehne[data-modus=hand]{cursor:grab}
+.pe-buehne[data-modus=text]{cursor:text}
+.pe-buehne[data-modus=radierer]{cursor:cell}
+.pe-blatt{position:absolute;left:0;top:0;transform-origin:0 0;box-shadow:0 4px 24px rgba(0,0,0,.45);background:#fff}
+.pe-blatt canvas{position:absolute;inset:0;width:100%;height:100%}
+.pe-laden{position:absolute;inset:0;display:grid;place-items:center;color:#fff;font:600 15px Inter,"Segoe UI",sans-serif;background:rgba(43,50,59,.85)}
+.pe-tipp{position:absolute;left:50%;bottom:14px;transform:translateX(-50%);background:rgba(27,32,39,.82);color:#dfe5ec;font:500 12.5px Inter,"Segoe UI",sans-serif;padding:6px 14px;border-radius:999px;pointer-events:none;white-space:nowrap}
+.pe-textbox{position:absolute;left:50%;top:76px;transform:translateX(-50%);width:min(520px,92vw);background:#fff;border-radius:12px;box-shadow:0 10px 40px rgba(0,0,0,.4);padding:12px;display:flex;flex-direction:column;gap:10px}
+.pe-textbox textarea{width:100%;font:600 18px Inter,"Segoe UI",sans-serif;border:1px solid #cfd6de;border-radius:8px;padding:8px 10px;resize:vertical}
+.pe-textbox .r{display:flex;justify-content:flex-end;gap:8px}
+.pe-badge{font-size:12px;font-weight:600;color:#1d4ed8;background:#e8efff;border-radius:999px;padding:2px 8px;white-space:nowrap}
+.plan .pe-btn{white-space:nowrap}
+@media (max-width:900px){.pe-wz button span{display:none}.pe-titel{max-width:150px}}

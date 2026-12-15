@@ -48,6 +48,38 @@
 </dialog>
 
 <div class="lightbox" id="lb" hidden><img id="lbImg" alt=""><div class="cap" id="lbCap"></div></div>
+<!-- Plan beschriften -->
+<div class="pe" id="pe" hidden>
+  <div class="pe-leiste">
+    <button type="button" class="pe-fertig" data-pe="fertig">✓ Fertig</button>
+    <div class="pe-titel"><b id="peName"></b><span id="peInfo"></span></div>
+    <div class="pe-gr" id="peSeiten"><button type="button" data-pe="zurueck" title="Vorherige Seite">‹</button><span id="peSeiteNr"></span><button type="button" data-pe="vor" title="Nächste Seite">›</button></div>
+    <div class="pe-gr pe-wz">
+      <button type="button" data-wz="stift" title="Stift"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20l4-1 11-11-3-3L5 16z"/><path d="M14 6l3 3"/></svg><span>Stift</span></button>
+      <button type="button" data-wz="marker" title="Leuchtstift"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14l-4 4v2h5l4-4"/><path d="M9 14l7-9 4 4-9 7z"/></svg><span>Marker</span></button>
+      <button type="button" data-wz="text" title="Text"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 6V4h14v2M12 4v16M9 20h6"/></svg><span>Text</span></button>
+      <button type="button" data-wz="radierer" title="Radierer: Striche antippen oder darüberfahren"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 20h12"/><path d="M4 15l9-9 6 6-8 8H8z"/><path d="M9 10l6 6"/></svg><span>Radierer</span></button>
+      <button type="button" data-wz="hand" title="Verschieben"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 13V5.5a1.5 1.5 0 013 0V12M11 11V4.5a1.5 1.5 0 013 0V12M14 11.5V6a1.5 1.5 0 013 0v7c0 4-2.5 7-6 7-2.6 0-4-1.3-5.5-3.5L3.8 13a1.5 1.5 0 012.5-1.6L8 13"/></svg><span>Hand</span></button>
+    </div>
+    <div class="pe-gr pe-farben" id="peFarben"></div>
+    <div class="pe-gr pe-dicken" id="peDicken"></div>
+    <div class="pe-gr">
+      <button type="button" data-pe="undo" title="Rückgängig (Ctrl+Z)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 7L4 12l5 5"/><path d="M4 12h10a6 6 0 010 12h-2" transform="translate(0 -6)"/></svg></button>
+      <button type="button" data-pe="redo" title="Wiederholen (Ctrl+Y)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 7l5 5-5 5"/><path d="M20 12H10a6 6 0 000 12h2" transform="translate(0 -6)"/></svg></button>
+      <button type="button" data-pe="fit" title="Ganzen Plan zeigen"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>
+      <button type="button" data-pe="leeren" title="Alle Notizen auf dieser Seite löschen"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13"/></svg></button>
+    </div>
+  </div>
+  <div class="pe-buehne" id="peBuehne">
+    <div class="pe-blatt" id="peBlatt"><canvas id="peHg"></canvas><canvas id="peInk"></canvas><canvas id="peLive"></canvas></div>
+    <div class="pe-laden" id="peLaden">Plan wird geladen …</div>
+  </div>
+  <div class="pe-tipp" id="peTipp"></div>
+  <div class="pe-textbox" id="peTextBox" hidden>
+    <textarea id="peTextIn" rows="2" placeholder="Text eingeben …"></textarea>
+    <div class="r"><button type="button" class="btn" data-pe="textab">Abbrechen</button><button type="button" class="btn primary" data-pe="textok">Einfügen</button></div>
+  </div>
+</div>
 <div class="toast" id="toast" hidden></div>
 <input type="file" id="fileFoto" accept="image/*" multiple hidden>
 <input type="file" id="fileExcel" accept=".xlsx,.xlsm" hidden>
@@ -1254,7 +1286,17 @@ const PLAN_MAX_SEITEN=12;
 async function planSeiten(p,kopf){
   const datei=await Speicher.lesenDatei(pfadBA()+"/"+p.datei);
   const titel=(t,quer)=>{const x=`<div class="planblatt${quer?" quer":""}">${kopf||""}<div class="plantitel">${esc(p.name)}${t?" · "+t:""}</div>`;kopf="";return x;};
-  if(/\.(jpe?g|png|gif|webp)$/i.test(p.name)){const bm=await createImageBitmap(datei);return titel("",bm.width>bm.height)+`<img src="${URL.createObjectURL(datei)}" alt=""></div>`;}
+  if(/\.(jpe?g|png|gif|webp)$/i.test(p.name)){
+    const bm=await createImageBitmap(datei);
+    let src=URL.createObjectURL(datei);
+    const st1=p.skizze&&p.skizze["1"];
+    if(st1&&st1.length){   // Notizen ins Bild einzeichnen
+      const sc=Math.min(1,2400/Math.max(bm.width,bm.height));const c=document.createElement("canvas");
+      c.width=Math.round(bm.width*sc);c.height=Math.round(bm.height*sc);const g=c.getContext("2d");
+      g.fillStyle="#fff";g.fillRect(0,0,c.width,c.height);g.drawImage(bm,0,0,c.width,c.height);
+      st1.forEach(x=>strichMalen(g,x,c.width,c.height));src=c.toDataURL("image/jpeg",.85);
+    }
+    return titel("",bm.width>bm.height)+`<img src="${src}" alt=""></div>`;}
   if(!/\.pdf$/i.test(p.name))return `<p class="hinweis">${esc(p.name)}: dieses Format kann nicht abgebildet werden.</p>`;
   const st=$("#docStatus");
   const doc=await pdfjsLib.getDocument({data:new Uint8Array(await datei.arrayBuffer()),isEvalSupported:false}).promise;
@@ -1266,6 +1308,7 @@ async function planSeiten(p,kopf){
     const c=document.createElement("canvas");c.width=Math.round(vp.width);c.height=Math.round(vp.height);
     const g=c.getContext("2d");g.fillStyle="#fff";g.fillRect(0,0,c.width,c.height);
     await page.render({canvasContext:g,viewport:vp}).promise;
+    ((p.skizze&&p.skizze[String(i)])||[]).forEach(x=>strichMalen(g,x,c.width,c.height));
     out+=titel(doc.numPages>1?"Seite "+i+" von "+doc.numPages:"",vp.width>vp.height)+`<img src="${c.toDataURL("image/jpeg",.82)}" alt=""></div>`;
   }
   if(doc.numPages>n)out+=`<p class="hinweis">Weitere ${doc.numPages-n} Seiten siehe Originalplan.</p>`;
@@ -1338,7 +1381,7 @@ const groesse=b=>b>1048576?(b/1048576).toFixed(1)+" MB":Math.max(1,Math.round(b/
 function planListe(){
   if(!ba.plaene.length)return `<div class="hint" style="padding:2px 0 8px">Noch keine Pläne hinterlegt.</div>`;
   return ba.plaene.map((p,i)=>{const ext=(p.name.split(".").pop()||"").toUpperCase().slice(0,4);
-    return `<div class="plan" style="margin-bottom:6px"><span class="ic">${esc(ext)}</span><span class="nm" data-open="${i}" title="Öffnen">${esc(p.name)}</span><span class="sz">${groesse(p.groesse||0)} · ${datum((p.zeit||"").slice(0,10))}</span><label class="indoku" title="Plan in der Dokumentation anzeigen"><input type="checkbox" data-pdoku="${i}" ${p.inDoku===false?"":"checked"}> in Doku</label><button type="button" class="btn danger small noprint" data-pdel="${i}">Löschen</button></div>`;}).join("");
+    return `<div class="plan" style="margin-bottom:6px"><span class="ic">${esc(ext)}</span><span class="nm" data-open="${i}" title="Öffnen">${esc(p.name)}</span><span class="sz">${groesse(p.groesse||0)} · ${datum((p.zeit||"").slice(0,10))}</span>${skizzeAnzahl(p)?`<span class="pe-badge" title="Notizen auf dem Plan">✎ ${skizzeAnzahl(p)}</span>`:""}${planKannSkizze(p)?`<button type="button" class="btn small pe-btn noprint" data-pzeichnen="${i}" title="Auf dem Plan zeichnen und schreiben">✎ Beschriften</button>`:""}<label class="indoku" title="Plan in der Dokumentation anzeigen"><input type="checkbox" data-pdoku="${i}" ${p.inDoku===false?"":"checked"}> in Doku</label><button type="button" class="btn danger small noprint" data-pdel="${i}">Löschen</button></div>`;}).join("");
 }
 async function plaeneHinzufuegen(dateien){
   const liste=[...dateien];if(!liste.length)return;
@@ -1363,6 +1406,252 @@ async function planLoeschen(i){
   try{await Speicher.loeschen(pfadBA()+"/"+ba.plaene[i].datei);}catch(e){}
   ba.plaene.splice(i,1);await speichernJetzt();$("#planListe").innerHTML=planListe();fortschritt();toast("Plan gelöscht");
 }
+
+/* =====================================================================
+   Pläne beschriften – zeichnen und schreiben auf Plänen (Tablet & PC)
+   Die Notizen werden als Striche in ba.plaene[i].skizze gespeichert:
+     {"1":[{w:"stift"|"marker"|"text", f:Farbe, b:Dicke, p:[x,y,x,y,…], t:"Text"}]}
+   Koordinaten 0…1 bezogen auf die Planseite. Der Originalplan bleibt unverändert.
+   ===================================================================== */
+const PE_FARBEN=[["#e11d2e","Rot"],["#1d4ed8","Blau"],["#15803d","Grün"],["#111827","Schwarz"],["#f59e0b","Orange"]];
+const PE_DICKE=[{n:"fein",s:.0012,m:.008,t:.012},{n:"mittel",s:.0024,m:.014,t:.018},{n:"dick",s:.0045,m:.022,t:.028}];
+const PE_MAX=2400;
+const planKannSkizze=p=>/\.(pdf|jpe?g|png|webp|gif)$/i.test(p.name||"");
+const skizzeAnzahl=p=>p&&p.skizze?Object.values(p.skizze).reduce((n,a)=>n+(a?a.length:0),0):0;
+let pe=null;
+
+// einen Strich / Text auf ein Canvas zeichnen (Editor und Dokumentation)
+function strichMalen(g,s,W,H){
+  const P=s.p;if(!P||P.length<2)return;
+  g.save();
+  if(s.w==="text"){
+    const gr=Math.max(8,s.b*W);g.font=`600 ${gr}px Inter,"Segoe UI",Arial,sans-serif`;g.textBaseline="top";
+    const z=String(s.t||"").split("\n");
+    g.lineJoin="round";g.lineWidth=gr*.24;g.strokeStyle="rgba(255,255,255,.92)";
+    z.forEach((t,k)=>g.strokeText(t,P[0]*W,P[1]*H+k*gr*1.2));
+    g.fillStyle=s.f;z.forEach((t,k)=>g.fillText(t,P[0]*W,P[1]*H+k*gr*1.2));
+    g.restore();return;
+  }
+  g.lineCap="round";g.lineJoin="round";g.strokeStyle=s.f;g.fillStyle=s.f;
+  const lw=Math.max(1,s.b*W);g.lineWidth=lw;
+  if(s.w==="marker")g.globalAlpha=.33;
+  if(P.length===2){g.beginPath();g.arc(P[0]*W,P[1]*H,lw/2,0,Math.PI*2);g.fill();g.restore();return;}
+  g.beginPath();g.moveTo(P[0]*W,P[1]*H);
+  for(let k=2;k<P.length-2;k+=2){const x=P[k]*W,y=P[k+1]*H,nx=P[k+2]*W,ny=P[k+3]*H;g.quadraticCurveTo(x,y,(x+nx)/2,(y+ny)/2);}
+  g.lineTo(P[P.length-2]*W,P[P.length-1]*H);g.stroke();g.restore();
+}
+function textBox(s,W,H){
+  const gr=Math.max(8,s.b*W),z=String(s.t||"").split("\n");
+  const g=$("#peLive").getContext("2d");g.font=`600 ${gr}px Inter,"Segoe UI",Arial,sans-serif`;
+  const w=Math.max(...z.map(t=>g.measureText(t).width));
+  return {x:s.p[0]*W,y:s.p[1]*H,w,h:z.length*gr*1.2};
+}
+
+async function planZeichnen(i){
+  const p=ba.plaene[i];if(!p||!planKannSkizze(p))return;
+  if(dirty){clearTimeout(saveTimer);await speichernJetzt();}
+  pe={i,p,seite:1,seiten:1,doc:null,bild:null,wz:"stift",farbe:PE_FARBEN[0][0],dicke:1,verlauf:{},redo:{},
+      s:1,x:0,y:0,W:0,H:0,ptr:new Map(),strich:null,radiert:null,pinch:null,pan:null,stift:false,leer:false,token:0,textPos:null};
+  p.skizze=p.skizze||{};
+  $("#pe").hidden=false;document.body.classList.add("pe-offen");
+  $("#peName").textContent=p.name;$("#peLaden").hidden=false;
+  peLeisteBauen();peTipp();
+  try{
+    const datei=await Speicher.lesenDatei(pfadBA()+"/"+p.datei);
+    if(/\.pdf$/i.test(p.name)){pe.doc=await pdfjsLib.getDocument({data:new Uint8Array(await datei.arrayBuffer()),isEvalSupported:false}).promise;pe.seiten=pe.doc.numPages;}
+    else pe.bild=await createImageBitmap(datei);
+    await peSeite(1);
+  }catch(e){peSchliessen();alert("Der Plan kann nicht geöffnet werden: "+e.message);}
+}
+async function peSeite(n){
+  if(!pe)return;
+  peTextAbbrechen();
+  pe.seite=n;const tok=++pe.token;$("#peLaden").hidden=false;
+  const hg=$("#peHg"),ink=$("#peInk"),live=$("#peLive");let W,H;
+  if(pe.doc){
+    const page=await pe.doc.getPage(n);const v1=page.getViewport({scale:1});
+    const vp=page.getViewport({scale:PE_MAX/Math.max(v1.width,v1.height)});
+    W=Math.round(vp.width);H=Math.round(vp.height);
+    const c=document.createElement("canvas");c.width=W;c.height=H;const g=c.getContext("2d");
+    g.fillStyle="#fff";g.fillRect(0,0,W,H);await page.render({canvasContext:g,viewport:vp}).promise;
+    if(!pe||tok!==pe.token)return;
+    hg.width=W;hg.height=H;hg.getContext("2d").drawImage(c,0,0);
+  }else{
+    const b=pe.bild,sc=Math.min(1,PE_MAX/Math.max(b.width,b.height));
+    W=Math.round(b.width*sc);H=Math.round(b.height*sc);
+    hg.width=W;hg.height=H;const g=hg.getContext("2d");g.fillStyle="#fff";g.fillRect(0,0,W,H);g.drawImage(b,0,0,W,H);
+  }
+  ink.width=live.width=W;ink.height=live.height=H;pe.W=W;pe.H=H;
+  const bl=$("#peBlatt");bl.style.width=W+"px";bl.style.height=H+"px";
+  $("#peLaden").hidden=true;
+  peEinpassen();peNeuMalen();peStatus();
+}
+const peListe=()=>{const k=String(pe.seite);return pe.p.skizze[k]||(pe.p.skizze[k]=[]);};
+const peHist=o=>{const k=pe.seite;return (o[k]||(o[k]=[]));};
+function peNeuMalen(){
+  const g=$("#peInk").getContext("2d");g.clearRect(0,0,pe.W,pe.H);
+  peListe().forEach(s=>strichMalen(g,s,pe.W,pe.H));
+}
+function peAnwenden(){$("#peBlatt").style.transform=`translate(${pe.x}px,${pe.y}px) scale(${pe.s})`;}
+function peEinpassen(){
+  const r=$("#peBuehne").getBoundingClientRect();
+  pe.s=Math.min(r.width/pe.W,r.height/pe.H)*.97;pe.x=(r.width-pe.W*pe.s)/2;pe.y=(r.height-pe.H*pe.s)/2;peAnwenden();
+}
+function peZoom(f,cx,cy){
+  const s=Math.max(.05,Math.min(12,pe.s*f)),k=s/pe.s;
+  pe.x=cx-(cx-pe.x)*k;pe.y=cy-(cy-pe.y)*k;pe.s=s;peAnwenden();
+}
+function peLeisteBauen(){
+  $("#peFarben").innerHTML=PE_FARBEN.map(([c,n])=>`<button type="button" class="pe-farbe" data-farbe="${c}" title="${n}" style="--c:${c}"></button>`).join("");
+  $("#peDicken").innerHTML=PE_DICKE.map((d,k)=>`<button type="button" class="pe-dicke" data-dicke="${k}" title="${d.n}"><i style="width:${4+k*4}px;height:${4+k*4}px"></i></button>`).join("");
+}
+function peStatus(){
+  if(!pe)return;
+  document.querySelectorAll("#pe [data-wz]").forEach(b=>b.classList.toggle("on",b.dataset.wz===pe.wz));
+  document.querySelectorAll("#pe [data-farbe]").forEach(b=>b.classList.toggle("on",b.dataset.farbe===pe.farbe));
+  document.querySelectorAll("#pe [data-dicke]").forEach(b=>b.classList.toggle("on",+b.dataset.dicke===pe.dicke));
+  $("#peSeiten").hidden=pe.seiten<2;$("#peSeiteNr").textContent=`Seite ${pe.seite} / ${pe.seiten}`;
+  const n=skizzeAnzahl(pe.p);$("#peInfo").textContent=n?`${n} Notiz${n===1?"":"en"}`:"";
+  $("#pe [data-pe=undo]").disabled=!peHist(pe.verlauf).length;$("#pe [data-pe=redo]").disabled=!peHist(pe.redo).length;
+  $("#pe [data-pe=zurueck]").disabled=pe.seite<=1;$("#pe [data-pe=vor]").disabled=pe.seite>=pe.seiten;
+  $("#peBuehne").dataset.modus=pe.wz;
+}
+function peTipp(){
+  $("#peTipp").textContent=Speicher.tablet||matchMedia("(pointer:coarse)").matches
+    ?(pe&&pe.stift?"Stift zeichnet · Finger verschieben und zoomen (zwei Finger)":"Ein Finger zeichnet · zwei Finger verschieben und zoomen")
+    :"Maus zeichnet · Mausrad zoomt · Leertaste oder rechte Maustaste halten zum Verschieben";
+}
+function pePunkt(e){const r=$("#peBuehne").getBoundingClientRect();return [(e.clientX-r.left-pe.x)/pe.s/pe.W,(e.clientY-r.top-pe.y)/pe.s/pe.H];}
+const peRund=v=>Math.round(v*10000)/10000;
+function peLiveMalen(){
+  const g=$("#peLive").getContext("2d");g.clearRect(0,0,pe.W,pe.H);if(pe.strich)strichMalen(g,pe.strich,pe.W,pe.H);
+}
+function peAktion(a){peHist(pe.verlauf).push(a);pe.redo[pe.seite]=[];peGeaendert();}
+function peGeaendert(){geaendert();peStatus();}
+function peRadieren(pt){
+  const L=peListe(),r=14/pe.s,X=pt[0]*pe.W,Y=pt[1]*pe.H;let weg=[];
+  for(const s of L){
+    if(s.w==="text"){const b=textBox(s,pe.W,pe.H);if(X>=b.x-r&&X<=b.x+b.w+r&&Y>=b.y-r&&Y<=b.y+b.h+r)weg.push(s);continue;}
+    const lw=Math.max(1,s.b*pe.W)/2+r;
+    for(let k=0;k<s.p.length;k+=2){const dx=s.p[k]*pe.W-X,dy=s.p[k+1]*pe.H-Y;if(dx*dx+dy*dy<=lw*lw){weg.push(s);break;}}
+  }
+  if(!weg.length)return;
+  weg.forEach(s=>{L.splice(L.indexOf(s),1);pe.radiert.push(s);});peNeuMalen();
+}
+function peTextStart(pt){
+  pe.textPos=pt;const b=$("#peTextBox");b.hidden=false;const t=$("#peTextIn");t.value="";t.style.color=pe.farbe;setTimeout(()=>t.focus(),30);
+}
+function peTextAbbrechen(){if(!pe)return;pe.textPos=null;$("#peTextBox").hidden=true;}
+function peTextOk(){
+  const t=$("#peTextIn").value.replace(/\s+$/,"");
+  if(t&&pe.textPos){const s={w:"text",f:pe.farbe,b:PE_DICKE[pe.dicke].t,p:[peRund(pe.textPos[0]),peRund(pe.textPos[1])],t};
+    peListe().push(s);peNeuMalen();peAktion({art:"add",s:[s]});}
+  peTextAbbrechen();
+}
+let peLeer=false;
+function peDown(e){
+  if(!pe||$("#peLaden").hidden===false)return;
+  const st=$("#peBuehne");try{st.setPointerCapture(e.pointerId);}catch(_){}
+  pe.ptr.set(e.pointerId,{x:e.clientX,y:e.clientY,typ:e.pointerType});
+  if(e.pointerType==="pen"&&!pe.stift){pe.stift=true;peTipp();}
+  if(pe.ptr.size>=2){                       // zwei Finger: zoomen/verschieben
+    if(pe.strich){pe.strich=null;peLiveMalen();}
+    if(pe.radiert&&pe.radiert.length){peListe().push(...pe.radiert);peNeuMalen();}pe.radiert=null;
+    const [a,b]=[...pe.ptr.values()];
+    pe.pinch={d:Math.hypot(a.x-b.x,a.y-b.y)||1,cx:(a.x+b.x)/2,cy:(a.y+b.y)/2,s:pe.s,x:pe.x,y:pe.y};pe.pan=null;return;
+  }
+  const verschieben=pe.wz==="hand"||peLeer||e.button===1||e.button===2||(e.pointerType==="touch"&&pe.stift);
+  if(verschieben){pe.pan={x0:e.clientX,y0:e.clientY,ox:pe.x,oy:pe.y};return;}
+  if(e.button>0)return;
+  const pt=pePunkt(e);
+  if(pe.wz==="text"){peTextStart(pt);return;}
+  if(pe.wz==="radierer"){pe.radiert=[];peRadieren(pt);return;}
+  const d=PE_DICKE[pe.dicke];
+  pe.strich={w:pe.wz,f:pe.farbe,b:pe.wz==="marker"?d.m:d.s,p:[peRund(pt[0]),peRund(pt[1])]};pe.letzt=[e.clientX,e.clientY];peLiveMalen();
+}
+function peMove(e){
+  if(!pe||!pe.ptr.has(e.pointerId))return;
+  pe.ptr.set(e.pointerId,{x:e.clientX,y:e.clientY,typ:e.pointerType});
+  if(pe.pinch&&pe.ptr.size>=2){
+    const [a,b]=[...pe.ptr.values()],P=pe.pinch,r=$("#peBuehne").getBoundingClientRect();
+    const d=Math.hypot(a.x-b.x,a.y-b.y)||1,cx=(a.x+b.x)/2,cy=(a.y+b.y)/2;
+    const s=Math.max(.05,Math.min(12,P.s*d/P.d));
+    const px=(P.cx-r.left-P.x)/P.s,py=(P.cy-r.top-P.y)/P.s;
+    pe.s=s;pe.x=cx-r.left-px*s;pe.y=cy-r.top-py*s;peAnwenden();return;
+  }
+  if(pe.pan){pe.x=pe.pan.ox+e.clientX-pe.pan.x0;pe.y=pe.pan.oy+e.clientY-pe.pan.y0;peAnwenden();return;}
+  if(pe.radiert){peRadieren(pePunkt(e));return;}
+  if(pe.strich){
+    const evs=e.getCoalescedEvents?e.getCoalescedEvents():[e];
+    for(const ev of (evs.length?evs:[e])){
+      if(Math.hypot(ev.clientX-pe.letzt[0],ev.clientY-pe.letzt[1])<1.5)continue;
+      const pt=pePunkt(ev);pe.strich.p.push(peRund(pt[0]),peRund(pt[1]));pe.letzt=[ev.clientX,ev.clientY];
+    }
+    peLiveMalen();
+  }
+}
+function peUp(e){
+  if(!pe)return;pe.ptr.delete(e.pointerId);
+  if(pe.pinch){if(pe.ptr.size<2){pe.pinch=null;
+      if(pe.ptr.size===1){const v=[...pe.ptr.values()][0];pe.pan={x0:v.x,y0:v.y,ox:pe.x,oy:pe.y};}}return;}
+  if(pe.pan&&!pe.ptr.size){pe.pan=null;return;}
+  if(pe.radiert){if(pe.radiert.length)peAktion({art:"del",s:pe.radiert});pe.radiert=null;return;}
+  if(pe.strich){const s=pe.strich;pe.strich=null;peLiveMalen();
+    peListe().push(s);strichMalen($("#peInk").getContext("2d"),s,pe.W,pe.H);peAktion({art:"add",s:[s]});}
+}
+function peUndo(redo){
+  const von=redo?pe.redo:pe.verlauf,nach=redo?pe.verlauf:pe.redo,a=peHist(von).pop();if(!a)return;
+  const L=peListe();
+  const rein=a.art==="add"?redo:!redo;   // add rückgängig = entfernen
+  if(a.art==="clear"){if(redo)L.length=0;else L.push(...a.s);}
+  else if(rein)L.push(...a.s);else a.s.forEach(s=>{const k=L.indexOf(s);if(k>=0)L.splice(k,1);});
+  peHist(nach).push(a);peNeuMalen();geaendert();peStatus();
+}
+function peSchliessen(){
+  if(!pe)return;
+  for(const k of Object.keys(pe.p.skizze||{}))if(!pe.p.skizze[k]||!pe.p.skizze[k].length)delete pe.p.skizze[k];
+  if(pe.p.skizze&&!Object.keys(pe.p.skizze).length)delete pe.p.skizze;
+  try{pe.doc&&pe.doc.destroy();}catch(_){}
+  pe=null;$("#pe").hidden=true;document.body.classList.remove("pe-offen");
+  ["#peHg","#peInk","#peLive"].forEach(s=>{const c=$(s);c.width=c.height=1;});
+  if(dirty){clearTimeout(saveTimer);speichernJetzt();}
+  const l=$("#planListe");if(l)l.innerHTML=planListe();
+}
+(()=>{
+  const st=$("#peBuehne");
+  st.addEventListener("pointerdown",peDown);st.addEventListener("pointermove",peMove);
+  st.addEventListener("pointerup",peUp);st.addEventListener("pointercancel",peUp);
+  st.addEventListener("contextmenu",e=>e.preventDefault());
+  st.addEventListener("wheel",e=>{if(!pe)return;e.preventDefault();const r=st.getBoundingClientRect();peZoom(e.deltaY<0?1.15:1/1.15,e.clientX-r.left,e.clientY-r.top);},{passive:false});
+  $("#pe").addEventListener("click",e=>{
+    if(!pe)return;
+    const w=e.target.closest("button[data-wz]");if(w){pe.wz=w.dataset.wz;peTextAbbrechen();peStatus();return;}
+    const f=e.target.closest("[data-farbe]");if(f){pe.farbe=f.dataset.farbe;if(pe.wz==="radierer"||pe.wz==="hand")pe.wz="stift";$("#peTextIn").style.color=pe.farbe;peStatus();return;}
+    const d=e.target.closest("[data-dicke]");if(d){pe.dicke=+d.dataset.dicke;if(pe.wz==="radierer"||pe.wz==="hand")pe.wz="stift";peStatus();return;}
+    const b=e.target.closest("[data-pe]");if(!b)return;
+    const a=b.dataset.pe;
+    if(a==="fertig")peSchliessen();
+    else if(a==="undo")peUndo(false);
+    else if(a==="redo")peUndo(true);
+    else if(a==="fit")peEinpassen();
+    else if(a==="zurueck"&&pe.seite>1)peSeite(pe.seite-1);
+    else if(a==="vor"&&pe.seite<pe.seiten)peSeite(pe.seite+1);
+    else if(a==="textok")peTextOk();
+    else if(a==="textab")peTextAbbrechen();
+    else if(a==="leeren"){const L=peListe();if(!L.length)return;
+      if(!confirm(`Alle ${L.length} Notizen auf dieser Seite löschen?`))return;
+      peAktion({art:"clear",s:L.slice()});L.length=0;peNeuMalen();}
+  });
+  $("#peTextIn").addEventListener("keydown",e=>{if(e.key==="Enter"&&!e.shiftKey){e.preventDefault();peTextOk();}if(e.key==="Escape")peTextAbbrechen();});
+  document.addEventListener("keydown",e=>{
+    if(!pe||e.target.closest("textarea,input"))return;
+    if(e.key===" "){peLeer=true;e.preventDefault();}
+    if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==="z"){e.preventDefault();peUndo(e.shiftKey);}
+    if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==="y"){e.preventDefault();peUndo(true);}
+  });
+  document.addEventListener("keyup",e=>{if(e.key===" ")peLeer=false;});
+  window.addEventListener("resize",()=>{if(pe&&pe.W)peEinpassen();});
+})();
 
 /* =====================================================================
    Austausch PC ↔ Tablet (ZIP-Paket)
@@ -1583,6 +1872,7 @@ $("#app").addEventListener("click",e=>{
   if(e.target.closest("#planAdd")){$("#filePlan").click();return;}
   const po=e.target.closest("[data-open]");if(po){planOeffnen(+po.dataset.open);return;}
   const pd=e.target.closest("[data-pdel]");if(pd){planLoeschen(+pd.dataset.pdel);return;}
+  const pz=e.target.closest("[data-pzeichnen]");if(pz){planZeichnen(+pz.dataset.pzeichnen);return;}
 });
 function katUmschalten(k){
   const arr=Array.isArray(ba.f.kategorien)?ba.f.kategorien.slice():[];
@@ -1611,6 +1901,7 @@ $("#app").addEventListener("drop",e=>{
 });
 
 async function route(){
+  if(typeof pe!=="undefined"&&pe)peSchliessen();
   if(dirty){clearTimeout(saveTimer);await speichernJetzt();}
   document.body.classList.remove("bericht");
   const id=hashId();
